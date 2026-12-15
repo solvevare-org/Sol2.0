@@ -1,0 +1,15 @@
+export const industryCombinations: Record<string, string[]> = {
+  receptionist: ["hvac", "plumbing", "roofing", "electrical", "cleaning", "garage-door", "med-spa", "dental", "law-firm", "real-estate"],
+  "missed-call-text-back": ["hvac", "plumbing", "roofing", "electrical", "cleaning", "garage-door", "med-spa", "dental", "law-firm", "real-estate"],
+  "appointment-booking": ["hvac", "plumbing", "roofing", "electrical", "cleaning", "garage-door", "med-spa", "dental", "law-firm", "real-estate"],
+  setup: ["hvac", "plumbing", "roofing", "med-spa", "dental", "law-firm", "real-estate", "gym", "accounting"],
+  workflows: ["hvac", "plumbing", "roofing", "med-spa", "dental", "law-firm", "real-estate", "gym", "accounting"],
+  fix: ["hvac", "plumbing", "roofing", "med-spa", "dental", "law-firm", "real-estate", "gym", "accounting"],
+  "meta-ads": ["hvac", "plumbing", "roofing", "med-spa", "dental", "law-firm", "real-estate", "gym"],
+  "google-ads": ["hvac", "plumbing", "roofing", "med-spa", "dental", "law-firm", "real-estate", "gym"],
+  seo: ["hvac", "plumbing", "roofing", "med-spa", "dental", "law-firm", "real-estate", "gym"],
+  reviews: ["hvac", "plumbing", "roofing", "med-spa", "dental", "law-firm", "real-estate", "gym"],
+  caller: ["real-estate", "med-spa", "gym", "insurance", "solar", "agencies"],
+  "database-reactivation": ["real-estate", "med-spa", "gym", "insurance", "solar", "agencies"],
+  "cold-email": ["real-estate", "med-spa", "gym", "insurance", "solar", "agencies"],
+};

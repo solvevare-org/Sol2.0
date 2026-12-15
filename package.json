@@ -1,0 +1,33 @@
+{
+  "name": "solvevare",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "prebuild": "npm run generate:service-visuals && npm run validate:content && npm run audit:service-visuals",
+    "dev": "next dev",
+    "build": "next build",
+    "postbuild": "npm run validate:generated",
+    "start": "node scripts/serve-static.js",
+    "lint": "eslint",
+    "generate:service-visuals": "node scripts/generate-service-visuals.js",
+    "validate:content": "node scripts/validate-content.js",
+    "audit:service-visuals": "node scripts/audit-service-visuals.js",
+    "validate:generated": "node scripts/audit-generated-content.js",
+    "validate": "npm run lint && npm run validate:content && npm run audit:service-visuals"
+  },
+  "dependencies": {
+    "next": "16.5.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/turbopack": "4.3.3",
+    "@types/node": "^20",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^10",
+    "eslint-config-next": "16.5.1",
+    "tailwindcss": "4.3.3",
+    "typescript": "^5"
+  }
+}

@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="600" viewBox="0 0 960 600" fill="none">
+  <defs>
+    <linearGradient id="surface" x1="0" y1="0" x2="960" y2="600" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FAF9F5"/>
+      <stop offset="1" stop-color="#EFEEE9"/>
+    </linearGradient>
+    <radialGradient id="halo" cx="0" cy="0" r="1" gradientTransform="matrix(0 240 -300 0 480 280)" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#fff" stop-opacity=".96"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="960" height="600" rx="28" fill="url(#surface)"/>
+  <rect width="960" height="600" rx="28" fill="url(#halo)"/>
+  <path d="M0 128H960M0 472H960M320 0V600M640 0V600" stroke="#252421" stroke-opacity=".035"/>
+  <circle cx="480" cy="290" r="205" stroke="#252421" stroke-opacity=".045"/>
+  <circle cx="480" cy="290" r="158" stroke="#252421" stroke-opacity=".045"/>
+  <text x="64" y="69" fill="#252421" fill-opacity=".48" font-family="Arial, sans-serif" font-size="12" letter-spacing="2.4">MARKETING</text>
+  <text x="64" y="104" fill="#171715" font-family="Arial, sans-serif" font-size="23" font-weight="500">Database reactivation</text>
+  <rect x="330" y="132" width="300" height="312" rx="28" fill="#FBFAF7" fill-opacity=".82" stroke="#252421" stroke-opacity=".10"/>
+  <circle cx="480" cy="288" r="113" fill="#F5F4F0" stroke="#252421" stroke-opacity=".08"/>
+  <circle cx="480" cy="288" r="87" stroke="#252421" stroke-opacity=".08"/>
+  <path d="M302 279H355M605 279H658" stroke="#252421" stroke-opacity=".20" stroke-dasharray="4 7"/>
+  <circle cx="302" cy="279" r="3" fill="#252421" fill-opacity=".35"/>
+  <circle cx="658" cy="279" r="3" fill="#252421" fill-opacity=".35"/>
+  <g transform="translate(423 211) scale(4.75)" fill="none" stroke="#252421" stroke-width="0.34" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8" ry="3"></ellipse><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"></path></g>
+  <rect x="64" y="218" width="238" height="122" rx="18" fill="#FBFAF7" fill-opacity=".94" stroke="#252421" stroke-opacity=".10"/>
+  <rect x="658" y="218" width="238" height="122" rx="18" fill="#FBFAF7" fill-opacity=".94" stroke="#252421" stroke-opacity=".10"/>
+  <g transform="translate(86 248) scale(2.2)" fill="none" stroke="#252421" stroke-width="0.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8" ry="3"></ellipse><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"></path></g>
+  <g transform="translate(666 248) scale(2.2)" fill="none" stroke="#252421" stroke-width="0.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16l-6.5 7.5v5L10.5 20v-7.5L4 5Z"></path></g>
+  <text x="151" y="269" fill="#171715" font-family="Arial, sans-serif" font-size="13" font-weight="500">Database review</text>
+  <text x="151" y="291" fill="#171715" fill-opacity=".45" font-family="Arial, sans-serif" font-size="10" letter-spacing="1.2">SERVICE COMPONENT</text>
+  <text x="731" y="269" fill="#171715" font-family="Arial, sans-serif" font-size="13" font-weight="500">Eligibility filters</text>
+  <text x="731" y="291" fill="#171715" fill-opacity=".45" font-family="Arial, sans-serif" font-size="10" letter-spacing="1.2">SERVICE COMPONENT</text>
+  <text x="64" y="528" fill="#171715" fill-opacity=".36" font-family="Arial, sans-serif" font-size="10" letter-spacing="2">A CONCEPTUAL SERVICE VIEW</text>
+  </svg>
