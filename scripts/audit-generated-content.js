@@ -5,7 +5,9 @@ const ts = require("typescript");
 
 const root = process.cwd();
 const outputDirectory = path.join(root, "out");
-const reportPath = path.join(root, "docs", "content-audit-report.csv");
+const docsDirectory = path.join(root, "docs");
+const reportPath = path.join(docsDirectory, "content-audit-report.csv");
+fs.mkdirSync(docsDirectory, { recursive: true });
 const errors = [];
 const moduleCache = new Map();
 
@@ -480,7 +482,7 @@ for (const page of rows) {
   page.inSitemap = inSitemap;
 }
 
-const keywordMapPath = path.join(root, "docs", "page-keyword-map.csv");
+const keywordMapPath = path.join(docsDirectory, "page-keyword-map.csv");
 if (!fs.existsSync(keywordMapPath)) {
   errors.push("Page keyword map is missing.");
 } else {
