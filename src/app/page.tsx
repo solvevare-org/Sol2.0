@@ -3,10 +3,9 @@ import type { Metadata } from "next";
 import { serviceCatalog } from "@/content/services/catalog";
 import { industryRegistry } from "@/content/industries/industries";
 import { HomepageActions } from "@/components/HomepageActions";
-import { BentoCard } from "@/components/BentoCard";
 import { RevealText } from "@/components/RevealText";
 import { SolvevareIntro } from "@/components/SolvevareIntro";
-import { ServiceIcon } from "@/components/ServiceIcon";
+import { HomepageServiceChoice } from "@/components/HomepageServiceChoice";
 
 export const metadata: Metadata = {
   title: "Solvevare Business Systems, AI, Marketing & Software",
@@ -59,13 +58,6 @@ const serviceGroups = [
   },
 ];
 
-const connectedSystemNodes = [
-  ["Customer records", "usersRound"],
-  ["Automation", "workflow"],
-  ["Conversations", "messagesSquare"],
-  ["Infrastructure", "cloud"],
-] as const;
-
 const systemCapabilities = [
   {
     title: "CRM and automation",
@@ -82,6 +74,13 @@ const systemCapabilities = [
     description: "Build focused applications and reliable infrastructure around the work that needs custom support.",
     icon: "cloud",
   },
+] as const;
+
+const workSteps = [
+  ["01", "Understand", "Map the current process, calls, leads, tools, and the result the business needs."],
+  ["02", "Plan", "Define the scope, integrations, responsibilities, timeline, and next deliverable."],
+  ["03", "Build", "Configure and implement the agreed systems with testing and practical documentation."],
+  ["04", "Refine", "Review real use, resolve edge cases, and hand over the working process."],
 ] as const;
 
 export default function Home() {
@@ -142,203 +141,93 @@ export default function Home() {
         </div>
       </section>
 
-      <section
-        id="services-heading"
-        className="relative overflow-hidden border-t border-black/[0.06] py-20 md:py-24"
-      >
-        <div className="site-container">
-          <div className="mb-10">
-            <p className="eyebrow">What we build</p>
-            <RevealText
-              as="h2"
-              className="mt-5 text-[clamp(38px,5vw,64px)] font-light leading-[1.05] tracking-[-0.04em]"
-            >
-              Systems built around<br />how your business operates.
-            </RevealText>
+      <section className="home-service-picker">
+        <div className="home-service-picker-inner">
+          <div className="home-service-picker-intro">
+            <RevealText as="h2">What can Solvevare help with?</RevealText>
+            <p>Choose an area to explore, or tell us what you’re trying to improve.</p>
           </div>
 
-          <div className="grid grid-cols-12 gap-3">
-            <BentoCard className="relative col-span-12 flex min-h-[250px] flex-col justify-between gap-8 overflow-hidden p-6 sm:p-8 lg:flex-row lg:items-center">
-              <div className="relative z-10 max-w-xl">
-                <div className="mb-5 flex h-10 w-10 items-center justify-center rounded-xl border border-black/10 bg-white/60 font-mono text-xs">
-                  01
-                </div>
-                <h3 className="text-xl font-light">Connected business systems</h3>
-                <p className="mt-3 text-sm leading-relaxed text-black/45">
-                  CRM, automation, marketing, software, and infrastructure connected around a single operation.
-                </p>
-              </div>
-              <div
-                aria-hidden="true"
-                className="relative grid w-full max-w-[480px] grid-cols-2 gap-3 self-center lg:w-[44%]"
-              >
-                <span className="absolute left-1/4 right-1/4 top-1/2 z-0 h-px bg-black/10" />
-                <span className="absolute bottom-1/4 left-1/2 top-1/4 z-0 w-px bg-black/10" />
-                {connectedSystemNodes.map(([label, icon]) => (
-                  <div
-                    key={label}
-                    className="relative z-10 flex min-h-[72px] items-center gap-3 rounded-xl border border-black/[0.08] bg-[#f7f6f2]/90 px-3 py-3 backdrop-blur-sm sm:px-4"
-                  >
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-black/[0.08] bg-white/70">
-                      <ServiceIcon name={icon} size={18} />
-                    </span>
-                    <span className="text-xs leading-snug text-black/65 sm:text-sm">{label}</span>
+          <div id="services" className="home-service-categories">
+            {serviceGroups.map((group) => {
+              const services = serviceCatalog.filter((service) => service.group === group.title.toLowerCase().replaceAll(" ", "-"));
+              return (
+                <section key={group.title} className="home-service-category" aria-labelledby={`home-category-${group.number}`}>
+                  <h3 id={`home-category-${group.number}`}>{group.title}</h3>
+                  <p>{group.description}</p>
+                  <div className="home-service-options">
+                    {services.map((service) => (
+                      <HomepageServiceChoice key={service.url} service={service} />
+                    ))}
+                  </div>
+                </section>
+              );
+            })}
+          </div>
+
+          <div className="home-service-picker-other">
+            <p>Don’t see what you need?</p>
+            <HomepageActions variant="somethingElse" />
+          </div>
+        </div>
+      </section>
+
+      <section id="about" className="home-about">
+        <div className="home-about-inner">
+          <span className="home-about-mark" aria-hidden="true">SV</span>
+          <h2>What is Solvevare?</h2>
+          <p className="home-about-intro">
+            Solvevare brings GoHighLevel, AI agents, marketing, software, go-to-market services, and cloud work together around how a business operates.
+          </p>
+
+          <div className="home-about-grid">
+            <section className="home-about-card">
+              <h3>What we do</h3>
+              <div className="home-about-capabilities">
+                {systemCapabilities.map(({ title, description }) => (
+                  <div key={title}>
+                    <h4>{title}</h4>
+                    <p>{description}</p>
                   </div>
                 ))}
               </div>
-            </BentoCard>
+            </section>
 
-            {systemCapabilities.map(({ title, description, icon }, index) => (
-              <BentoCard
-                key={title}
-                className="col-span-12 min-h-[210px] p-6 sm:p-8 md:col-span-4"
-                delay={120 + index * 40}
-              >
-                <div className="mb-6 flex items-center justify-between">
-                  <span className="font-mono text-[11px] tracking-widest text-black/25">0{index + 2}</span>
-                  <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-black/10 bg-white/50 text-black/70">
-                    <ServiceIcon name={icon} size={19} />
-                  </span>
-                </div>
-                <h3 className="text-lg font-light">{title}</h3>
-                <p className="mt-3 text-sm leading-relaxed text-black/45">{description}</p>
-              </BentoCard>
-            ))}
+            <section className="home-about-card">
+              <h3 id="industries-heading">Industries</h3>
+              <p className="home-about-card-lead">Explore service pages organized around these industries.</p>
+              <div className="home-about-industries">
+                {industryRegistry.map((industry) => (
+                  <Link key={industry.slug} href={`/for/${industry.slug}/`}>
+                    {industry.name}
+                  </Link>
+                ))}
+              </div>
+            </section>
+
+            <section className="home-about-card">
+              <h3 id="services-heading">How we work</h3>
+              <ol className="home-about-steps" id="process">
+                {workSteps.map(([number, title, description]) => (
+                  <li key={number}>
+                    <span>{number}</span>
+                    <div>
+                      <h4>{title}</h4>
+                      <p>{description}</p>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            </section>
           </div>
-        </div>
-      </section>
 
-      <section className="section-space border-t border-black/[0.06]">
-        <div className="site-container">
-          <div className="mb-16 flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
+          <div className="home-about-cta">
             <div>
-              <p className="eyebrow">Service areas</p>
-              <RevealText
-                as="h2"
-                className="mt-5 text-[clamp(38px,5vw,64px)] font-light leading-[1.05] tracking-[-0.04em]"
-              >
-                Choose the work<br />that needs to improve.
-              </RevealText>
+              <h3>Tell us what is getting in the way.</h3>
+              <p>Choose a service or describe the problem. We will help identify the right next step.</p>
             </div>
+            <HomepageActions />
           </div>
-
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
-            {serviceGroups.map((group, index) => (
-              <BentoCard
-                key={group.title}
-                className="min-h-[220px] p-8 md:col-span-4"
-                delay={index * 80}
-              >
-                <span className="font-mono text-[11px] tracking-widest text-black/25">{group.number}</span>
-                <h3 className="mt-12 text-2xl font-light">{group.title}</h3>
-                <p className="mt-3 max-w-xs text-sm leading-relaxed text-black/45">{group.description}</p>
-              </BentoCard>
-            ))}
-          </div>
-
-          <div className="mt-3 grid gap-3 md:grid-cols-2 lg:grid-cols-3">
-            {serviceCatalog.map((service) => (
-              <BentoCard key={service.url} className="min-h-32 p-5">
-                <Link href={service.url} className="block h-full">
-                  <span className="block text-lg font-medium">{service.problemLabel}</span>
-                  <span className="mt-2 block text-sm text-black/45">{service.name}</span>
-                </Link>
-              </BentoCard>
-            ))}
-          </div>
-
-          <div className="mt-6 flex items-center justify-between">
-            <HomepageActions variant="somethingElse" />
-            <Link href="/services/" className="text-sm font-medium underline underline-offset-4">View all services</Link>
-          </div>
-        </div>
-      </section>
-
-      <section className="section-space border-t border-black/[0.06]">
-        <div className="site-container">
-          <div className="mb-16">
-            <p className="eyebrow">How it starts</p>
-            <RevealText
-              as="h2"
-              className="mt-5 text-[clamp(38px,5vw,64px)] font-light leading-[1.05] tracking-[-0.04em]"
-            >
-              From the real problem<br />to a working plan.
-            </RevealText>
-          </div>
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
-            {[
-              ["01", "Understand", "Map the current process, calls, leads, tools, and the result the business needs."],
-              ["02", "Plan", "Define the scope, integrations, responsibilities, timeline, and next deliverable."],
-              ["03", "Build", "Configure and implement the agreed systems with testing and practical documentation."],
-              ["04", "Refine", "Review real use, resolve edge cases, and hand over the working process."],
-            ].map(([number, title, description], index) => (
-              <BentoCard key={title} className="relative min-h-[320px] p-7" delay={index * 80}>
-                <span className="font-mono text-[11px] tracking-widest text-black/20">{number}</span>
-                <div className="absolute inset-x-7 bottom-7">
-                  <h3 className="mb-3 text-2xl font-light">{title}</h3>
-                  <p className="text-sm leading-relaxed text-black/45">{description}</p>
-                </div>
-              </BentoCard>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <section id="industries-heading" className="section-space border-t border-black/[0.06]">
-        <div className="site-container">
-          <p className="eyebrow">Built around your industry</p>
-          <RevealText
-            as="h2"
-            className="mt-5 text-[clamp(38px,5vw,64px)] font-light leading-[1.05] tracking-[-0.04em]"
-          >
-            I run a…
-          </RevealText>
-          <div className="mt-8 flex flex-wrap gap-2">
-            {industryRegistry.map((industry) => (
-              <Link
-                key={industry.slug}
-                href={`/for/${industry.slug}/`}
-                className="rounded-full border border-black/[0.12] bg-white/50 px-4 py-2.5 text-sm font-medium transition hover:border-black/25 hover:bg-white"
-              >
-                {industry.name}
-              </Link>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <section className="relative overflow-hidden border-t border-black/[0.06] px-6 py-32">
-        <img
-          src="/images/footer.png"
-          alt=""
-          aria-hidden="true"
-          className="pointer-events-none absolute bottom-0 left-0 h-full w-full select-none object-cover object-bottom"
-          style={{ opacity: 0.85 }}
-        />
-        <div
-          className="pointer-events-none absolute inset-0"
-          style={{
-            maskImage: "linear-gradient(to top, transparent 0%, black 55%)",
-            backdropFilter: "blur(18px)",
-          }}
-        />
-        <div
-          className="pointer-events-none absolute inset-0"
-          style={{
-            background: "linear-gradient(to top, rgb(245,244,240) 0%, rgba(245,244,240,0.92) 18%, rgba(245,244,240,0.55) 35%, transparent 55%)",
-          }}
-        />
-        <div className="relative z-10 mx-auto max-w-2xl text-center">
-          <RevealText
-            as="h2"
-            className="mb-6 text-[clamp(38px,5vw,64px)] font-light leading-[1.05] tracking-[-0.04em]"
-          >
-            Tell us what is getting in the way.
-          </RevealText>
-          <p className="mb-10 text-sm leading-relaxed text-black/45">
-            Choose a service or describe the problem. We will help identify the right next step.
-          </p>
-          <HomepageActions />
         </div>
       </section>
     </>

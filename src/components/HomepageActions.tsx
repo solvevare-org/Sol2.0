@@ -9,7 +9,7 @@ export function HomepageActions({ variant = "hero" }: { variant?: "hero" | "some
     return (
       <button
         type="button"
-        className="mt-4 text-sm font-semibold text-[#3a3a3c] underline underline-offset-4"
+        className="something-else-button"
         onClick={() => openChat("I have something else in mind.")}
       >
         Something else
