@@ -14,7 +14,8 @@ export function SiteHeader() {
       <header className="agentic-nav pointer-events-auto" aria-label="Primary navigation">
         <div className="agentic-nav-inner">
         <Link href="/" aria-label="Solvevare homepage" className="agentic-brand">
-          SOLVEVARE
+          <span className="agentic-brand-mark" aria-hidden="true">SV</span>
+          <span className="agentic-brand-name">Solvevare</span>
         </Link>
         <div className="agentic-nav-links" aria-label="Main navigation">
           <Link href="/services/">Services</Link>

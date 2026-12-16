@@ -126,7 +126,7 @@ export default function Home() {
         <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-[55%] backdrop-blur-[2px] [mask-image:linear-gradient(to_top,black,transparent)]" />
 
         <div className="absolute inset-x-0 bottom-0 z-30 mx-auto flex max-w-[1152px] px-6 pb-12 md:px-12 md:pb-12 lg:px-0">
-          <div className="max-w-3xl">
+          <div className="home-hero-copy max-w-3xl">
             <h1
               className="text-[clamp(52px,8vw,96px)] font-light leading-[1.0] tracking-[-0.04em]"
               style={{ fontFamily: '"IBM Plex Sans", sans-serif' }}
