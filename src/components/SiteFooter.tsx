@@ -7,7 +7,11 @@ export function SiteFooter() {
         <div>
           <p className="text-xs font-medium tracking-[0.24em] text-black/50">SOLVEVARE</p>
           <p className="mt-4 text-black/45">© 2026 Solvevare LLC · Registered in Wyoming, USA</p>
-          <p className="mt-2 text-black/35">(661) 548-4013 · info@solvevare.com</p>
+          <p className="mt-2 text-black/35">
+            <a href="tel:+16615484013">(661) 548-4013</a>
+            {" · "}
+            <a href="mailto:info@solvevare.com">info@solvevare.com</a>
+          </p>
         </div>
         <div className="flex flex-wrap gap-x-6 gap-y-3 text-xs tracking-wide">
           <Link href="/services/">Services</Link>

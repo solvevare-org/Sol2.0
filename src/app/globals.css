@@ -37,14 +37,19 @@ body {
   display: grid;
   place-items: center;
   overflow: hidden;
-  background: #000000;
+  background: transparent;
   color: #f5f5f7;
-  opacity: 1;
-  transition: opacity 900ms ease;
 }
 
-.solvevare-intro.is-revealing {
-  opacity: 0;
+html[data-home-intro-seen="true"] .solvevare-intro {
+  display: none;
+}
+
+.solvevare-intro-background {
+  position: absolute;
+  inset: 0;
+  background: #000000;
+  pointer-events: none;
 }
 
 .solvevare-intro-scene {
@@ -66,10 +71,6 @@ body {
   transform: translateY(70px) rotateX(34deg) scale(0.84);
   transform-style: preserve-3d;
   will-change: opacity, filter, transform;
-  transition:
-    opacity 1000ms cubic-bezier(0.16, 1, 0.3, 1),
-    filter 1000ms cubic-bezier(0.16, 1, 0.3, 1),
-    transform 1000ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .solvevare-intro-logo > img {
@@ -77,7 +78,6 @@ body {
   width: 100%;
   height: auto;
   filter: brightness(0.3);
-  transition: filter 1100ms cubic-bezier(0.4, 0, 0.2, 1) 260ms;
 }
 
 .solvevare-intro-logo-mask {
@@ -93,25 +93,6 @@ body {
   mask-repeat: no-repeat;
 }
 
-.solvevare-intro.is-entering .solvevare-intro-logo {
-  opacity: 1;
-  filter: blur(0);
-  transform: translateY(0) rotateX(0) scale(1);
-  animation: solvevare-intro-logo-pulse 520ms cubic-bezier(0.34, 1.56, 0.64, 1) 2150ms both;
-}
-
-.solvevare-intro.is-entering .solvevare-intro-logo > img {
-  filter: brightness(1);
-}
-
-.solvevare-intro.is-leaving .solvevare-intro-logo {
-  opacity: 0;
-  filter: blur(8px);
-  transform: translateY(160px) rotateX(-64deg) scale(0.7);
-  transition-duration: 780ms;
-  transition-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
-}
-
 .solvevare-intro-sheen {
   position: absolute;
   top: -20%;
@@ -123,10 +104,6 @@ body {
   transform: rotate(12deg);
 }
 
-.solvevare-intro.is-entering .solvevare-intro-sheen {
-  animation: solvevare-intro-sheen 1150ms cubic-bezier(0.4, 0, 0.2, 1) 1000ms both;
-}
-
 .solvevare-intro-phrase {
   position: absolute;
   inset: 0;
@@ -134,39 +111,26 @@ body {
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 0 0.25em;
   padding: 0 24px;
   color: #f5f5f7;
   font-size: clamp(32px, 6vw, 64px);
   font-weight: 600;
   letter-spacing: -0.035em;
+  line-height: 1.1;
   white-space: nowrap;
   pointer-events: none;
 }
 
-.solvevare-intro-phrase > span {
+.solvevare-intro-question {
+  display: inline-block;
+  transform-origin: 0 0;
+}
+
+.solvevare-intro-question > span {
+  display: inline-block;
   opacity: 0;
   filter: blur(14px);
   transform: translateY(26px);
-  transition:
-    opacity 850ms cubic-bezier(0.16, 1, 0.3, 1),
-    filter 850ms cubic-bezier(0.16, 1, 0.3, 1),
-    transform 850ms cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.solvevare-intro-phrase.is-visible > span {
-  opacity: 1;
-  filter: blur(0);
-  transform: translateY(0);
-}
-
-.solvevare-intro.is-revealing .solvevare-intro-phrase > span {
-  opacity: 0;
-  filter: blur(8px);
-  transform: translateY(-12px);
-  transition-delay: 0ms !important;
-  transition-duration: 160ms;
-  transition-timing-function: linear;
 }
 
 .solvevare-intro-skip {
@@ -195,20 +159,73 @@ body {
   outline-offset: 3px;
 }
 
-@keyframes solvevare-intro-logo-pulse {
+.solvevare-chat-morph-target {
+  display: inline-block;
+  color: #1d1d1f;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.035em;
+  line-height: 1.1;
+  opacity: 0;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.solvevare-chat-bar,
+.solvevare-chat-panel {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, system-ui, sans-serif;
+  line-height: normal;
+}
+
+.solvevare-chat-launch {
+  transition: box-shadow 450ms ease, border-color 450ms ease;
+}
+
+.solvevare-chat-launch:focus-within {
+  border-color: #aeaeb2;
+  box-shadow: 0 18px 56px rgba(0, 0, 0, 0.18);
+}
+
+.solvevare-chat-send {
+  transition: transform 550ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.solvevare-chat-send:hover {
+  transform: scale(1.08);
+}
+
+.solvevare-chat-send:focus-visible {
+  outline: 3px solid #8a8a8e;
+  outline-offset: 3px;
+}
+
+.solvevare-chat-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #86868b;
+  animation: solvevare-chat-blink 1.2s infinite;
+}
+
+@keyframes solvevare-chat-blink {
   0%,
+  80%,
   100% {
-    transform: translateY(0) rotateX(0) scale(1);
+    opacity: 0.25;
   }
-  45% {
-    transform: translateY(0) rotateX(0) scale(1.045);
+  40% {
+    opacity: 1;
   }
 }
 
-@keyframes solvevare-intro-sheen {
-  to {
-    transform: translateX(520%) rotate(12deg);
-  }
+html[data-home-intro="active"] .solvevare-chat-bar {
+  opacity: 0;
+  pointer-events: none;
+}
+
+html[data-home-intro="active"] .solvevare-chat-prompt,
+html[data-home-intro="active"] .solvevare-chat-caption {
+  opacity: 0;
 }
 
 html[data-home-intro="active"] .home-hero-copy {
@@ -217,20 +234,12 @@ html[data-home-intro="active"] .home-hero-copy {
   transform: translateY(26px) scale(0.985);
 }
 
-html[data-home-intro="complete"] .home-hero-copy {
-  animation: home-hero-intro-reveal 1000ms cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-@keyframes home-hero-intro-reveal {
-  from {
-    opacity: 0;
-    filter: blur(10px);
-    transform: translateY(26px) scale(0.985);
-  }
-  to {
-    opacity: 1;
-    filter: blur(0);
-    transform: translateY(0) scale(1);
+@media (prefers-reduced-motion: reduce) {
+  .solvevare-chat-launch,
+  .solvevare-chat-send,
+  .solvevare-chat-dot {
+    animation: none;
+    transition: none;
   }
 }
 

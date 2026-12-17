@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import { IBM_Plex_Sans } from "next/font/google";
+import Script from "next/script";
+import { HOME_INTRO_SEEN_KEY } from "@/lib/home-intro";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
 import { ChatBar } from "@/components/ChatBar";
@@ -26,8 +28,17 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${ibmPlexSans.variable} h-full antialiased`}>
+    <html lang="en" className={`${ibmPlexSans.variable} h-full antialiased`} suppressHydrationWarning>
       <body className="min-h-full flex flex-col">
+        <Script id="home-intro-visit-check" strategy="beforeInteractive">
+          {`try {
+            if (window.localStorage.getItem(${JSON.stringify(HOME_INTRO_SEEN_KEY)}) === "true") {
+              document.documentElement.dataset.homeIntroSeen = "true";
+            }
+          } catch (error) {
+            console.warn("Could not check the saved homepage intro state.", error);
+          }`}
+        </Script>
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{
