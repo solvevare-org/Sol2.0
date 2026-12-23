@@ -1,36 +1,55 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Solvevare
 
-## Getting Started
+Solvevare is a Next.js App Router application. Public pages, including the location and service routes, continue to be generated at build time where `generateStaticParams` is defined. The site runs as a standard Next.js Node.js deployment so the contact Route Handler can send email.
 
-First, run the development server:
+## Local development
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Set the server-only environment variables below before testing contact submissions. Run `npm run build` to generate the production application and `npm start` to serve that build locally.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Contact email setup
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+The global website chat is the site's public lead-generation flow. It collects the visitor's need, business, and email address or phone number, then submits to `POST /api/contact` when they provide their contact details. The site does not send an automatic acknowledgement.
 
-## Learn More
+Configure these variables in the server environment. None should use a `NEXT_PUBLIC_` prefix.
 
-To learn more about Next.js, take a look at the following resources:
+| Variable | Required | Description |
+| --- | --- | --- |
+| `SMTP_HOST` | Yes | Hostname of the SMTP provider |
+| `SMTP_PORT` | Yes | Use `587` for STARTTLS or `465` for implicit TLS |
+| `SMTP_SECURE` | Yes | `false` on port `587`; `true` on port `465` |
+| `SMTP_USER` | Yes | SMTP authentication username |
+| `SMTP_PASS` | Yes | SMTP authentication password |
+| `SMTP_FROM` | Yes | Verified sender email address permitted by the SMTP provider |
+| `CONTACT_EMAIL` | Yes | Destination for Solvevare's lead notifications |
+| `UPSTASH_REDIS_REST_URL` | Yes | HTTPS REST URL for a shared Upstash Redis database |
+| `UPSTASH_REDIS_REST_TOKEN` | Yes | REST token for that Upstash Redis database |
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+For port `587`, the server requires STARTTLS. Port `465` uses an implicit TLS connection. Use a provider-issued SMTP account and a verified sender address; credentials and recipient addresses stay on the server.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+The contact endpoint requires the shared Upstash store for atomic rate limiting and duplicate protection. It permits up to five submissions per IP per 15-minute window and prevents reuse of an idempotency key for 15 minutes. It fails closed if SMTP or the shared store is not configured or available.
 
-## Deploy on Vercel
+An HTTP success means the SMTP server accepted the notification for processing. SMTP acceptance does **not** guarantee delivery to the destination inbox.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Vercel deployment
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+1. Import the repository into Vercel as a Next.js project. Vercel's standard Next.js build and Node.js server deployment are used; do not configure a static output directory or `output: export`.
+2. Create an Upstash Redis database and connect it to the Vercel project (or copy its REST URL and token from Upstash).
+3. In **Vercel → Project → Settings → Environment Variables**, add all nine variables from the table above. Select the applicable **Production** and **Preview** environments for each variable. Use a separate SMTP account/destination and a separate Upstash database for Preview where possible, so preview submissions cannot reach the production inbox.
+4. Redeploy after adding or changing variables. Verify a submission using the preview deployment and its test SMTP account before promoting a production deployment.
+
+Do not commit `.env` files, SMTP credentials, or Upstash tokens. Configure local values in an ignored `.env.local` file.
+
+## Validation commands
+
+```bash
+npm run lint
+npm run validate
+npm run build
+```
+
+`npm run validate` runs linting and the content and service-visual audits. The production build also audits the HTML and sitemaps generated by Next.js and writes `.next/content-audit-report.csv`. To refresh the tracked keyword map from a completed build, run `npm run validate:generated -- --refresh-keyword-map`.

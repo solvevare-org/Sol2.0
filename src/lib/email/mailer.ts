@@ -1,0 +1,93 @@
+import "server-only";
+
+import nodemailer from "nodemailer";
+import { z } from "zod";
+import { createContactEmail } from "@/lib/email/templates/contact";
+import { getReplyTo, type ContactSubmission } from "@/lib/validation/contact";
+
+const emailAddressSchema = z.string().trim().email();
+
+const smtpConfigurationSchema = z
+  .object({
+    host: z.string().trim().min(1),
+    port: z.coerce.number().int().min(1).max(65535),
+    secure: z.enum(["true", "false"]).transform((value) => value === "true"),
+    user: z.string().min(1),
+    password: z.string().min(1),
+    from: emailAddressSchema,
+    recipient: emailAddressSchema,
+  })
+  .superRefine(({ port, secure }, context) => {
+    if (port === 465 && !secure) {
+      context.addIssue({
+        code: "custom",
+        path: ["secure"],
+        message: "SMTP port 465 requires implicit TLS.",
+      });
+    }
+    if (port === 587 && secure) {
+      context.addIssue({
+        code: "custom",
+        path: ["secure"],
+        message: "SMTP port 587 requires STARTTLS.",
+      });
+    }
+  });
+
+export type SmtpConfiguration = z.infer<typeof smtpConfigurationSchema>;
+
+export function getSmtpConfiguration(): SmtpConfiguration {
+  const parsed = smtpConfigurationSchema.safeParse({
+    host: process.env.SMTP_HOST,
+    port: process.env.SMTP_PORT,
+    secure: process.env.SMTP_SECURE,
+    user: process.env.SMTP_USER,
+    password: process.env.SMTP_PASS,
+    from: process.env.SMTP_FROM,
+    recipient: process.env.CONTACT_EMAIL,
+  });
+
+  if (!parsed.success) {
+    throw new Error("SMTP configuration is missing or invalid.");
+  }
+
+  return parsed.data;
+}
+
+export async function sendContactNotification(
+  submission: ContactSubmission,
+  configuration: SmtpConfiguration,
+): Promise<void> {
+  const transport = nodemailer.createTransport({
+    host: configuration.host,
+    port: configuration.port,
+    secure: configuration.secure,
+    requireTLS: configuration.port === 587,
+    auth: {
+      user: configuration.user,
+      pass: configuration.password,
+    },
+    connectionTimeout: 10_000,
+    greetingTimeout: 10_000,
+    socketTimeout: 15_000,
+  });
+  const email = createContactEmail({
+    need: submission.need,
+    business: submission.business,
+    contact: submission.contact,
+    submittedAt: new Date(),
+  });
+  const replyTo = getReplyTo(submission.contact);
+  const result = await transport.sendMail({
+    from: configuration.from,
+    to: configuration.recipient,
+    ...(replyTo ? { replyTo } : {}),
+    subject: email.subject,
+    text: email.text,
+    html: email.html,
+  });
+
+  if (result.accepted.length === 0) {
+    throw new Error("SMTP did not accept the notification recipient.");
+  }
+}

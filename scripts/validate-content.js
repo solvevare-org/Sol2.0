@@ -70,9 +70,6 @@ for (const service of catalog ?? []) {
   if (!service.problemLabel?.trim()) {
     failures.push(`Missing problem-worded label: ${service.url}`);
   }
-  if (typeof service.price !== "string" && service.price !== null) {
-    failures.push(`Invalid price value for ${service.url}; use a known price or null.`);
-  }
   if (!/^\/[^/]+\/[^/]+\/$/.test(service.url)) {
     failures.push(`Invalid service URL format: ${service.url}`);
   }

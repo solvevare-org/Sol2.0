@@ -239,9 +239,9 @@ export const servicePageContent: Record<string, ServicePageContent> = {
       { title: "Change review", benefit: "Check the intended result and note any follow-up that falls outside the agreed scope." },
     ],
     steps: [
-      { title: "Review the account", description: "Discuss the current setup, recurring requests, access, and the support terms that need to be agreed." },
-      { title: "Set the working scope", description: "Clarify how requests are raised, what work is included, and which issues need separate scoping." },
-      { title: "Handle agreed requests", description: "Review each change against the account context and confirm the result with the business." },
+      { title: "Review the account", description: "Walk through your GoHighLevel setup, who has access, and the requests that come up most often. Identify what is working and where ongoing support would help." },
+      { title: "Set the working scope", description: "Agree how your team will raise requests, who can approve changes, and what the support scope includes. Flag larger changes that need a separate review and estimate." },
+      { title: "Handle agreed requests", description: "Review each request against the current setup before making the agreed change. Check the result, explain what changed, and flag anything that needs a follow-up decision." },
     ],
     faqs: [
       { question: "What work is included in monthly support?", answer: "The exact request types, access, and support terms must be confirmed before starting; the service should not be assumed to include unlimited changes." },

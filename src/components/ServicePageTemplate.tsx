@@ -1,5 +1,3 @@
-"use client";
-
 import Link from "next/link";
 import { getIndustryServicePageContent } from "@/content/industries/industries";
 import type { IndustryRegistryItem } from "@/content/industries/industries";
@@ -9,6 +7,10 @@ import { getServicePageContent } from "@/content/services/pages";
 import type { ServiceCatalogItem } from "@/content/services/catalog";
 import { RevealText } from "@/components/RevealText";
 import { BentoCard } from "@/components/BentoCard";
+import { InquiryButton } from "@/components/InquiryButton";
+import { ServicePricing } from "@/components/ServicePricing";
+import { ServiceDisclosure } from "@/components/ServiceDisclosure";
+import { getServiceOffer } from "@/content/services/offers";
 import {
   getFeatureIconName,
   getServiceIconName,
@@ -44,9 +46,10 @@ export function ServicePageTemplate({ service, industry, locationState, location
   const relatedServices = content.relatedUrls
     .map((url) => serviceCatalog.find((item) => item.url === url))
     .filter((item): item is ServiceCatalogItem => Boolean(item));
-  const contactMessage = locationName
-    ? `I would like to discuss ${service.name} for ${locationName}.`
-    : `I would like to discuss ${service.name}.`;
+  const audience = industry?.name ?? locationName;
+  const subject = audience ? service.name + " for " + audience : service.name;
+  const contactMessage = "I would like to discuss " + subject + ".";
+  const offer = getServiceOffer(service.url);
   const serviceImagePath = getServiceImagePath(service.url);
 
   return (
@@ -66,7 +69,7 @@ export function ServicePageTemplate({ service, industry, locationState, location
           }),
         }}
       />
-      <section className="relative overflow-hidden border-b border-black/[0.06] px-6 pb-24 pt-36 md:pb-32 md:pt-40">
+      <section className="relative overflow-hidden border-b border-black/[0.06] px-6 pb-12 pt-28 md:pb-16 md:pt-36">
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_78%_35%,rgba(255,255,255,0.95),transparent_32%),linear-gradient(145deg,#f7f6f2,#f5f4f0_70%,#efeee9)]" />
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[30%] bg-gradient-to-t from-[#f5f4f0] to-transparent" />
         <div className="site-container relative z-10">
@@ -84,214 +87,160 @@ export function ServicePageTemplate({ service, industry, locationState, location
                     ? `${locationName} ${service.name}`
                     : service.name}
               </p>
-              <RevealText as="h1" className="editorial-heading text-[clamp(52px,7vw,88px)]">
+              <RevealText as="h1" className="editorial-heading text-[clamp(39px,7vw,88px)]">
                 {headline}
               </RevealText>
               <p className="mt-6 max-w-2xl text-lg text-[#3a3a3c]">{introduction}</p>
               <div className="mt-8 flex flex-wrap gap-3">
-                <button
-                  type="button"
-                  className="primary-button"
-                  onClick={() =>
-                    window.dispatchEvent(
-                      new CustomEvent("solvevare-chat-open", {
-                        detail: contactMessage,
-                      }),
-                    )
-                  }
-                >
+                <InquiryButton className="primary-button" message={contactMessage}>
                   Discuss this service
-                </button>
+                </InquiryButton>
                 <a className="secondary-button" href="https://calendly.com/solvevare">
                   Book a 20-minute call
                 </a>
               </div>
             </div>
-            <BentoCard className="relative min-h-[320px] overflow-hidden p-0 md:min-h-[380px]">
+            <BentoCard className="p-3">
               <img
                 src={serviceImagePath}
-                alt={`Conceptual illustration for ${service.name}`}
-                className="absolute inset-0 h-full w-full object-contain p-2"
+                alt={"Conceptual illustration for " + service.name}
+                className="aspect-[4/3] w-full object-contain"
               />
-              <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-[#f5f4f0] via-[#f5f4f0]/95 to-transparent px-6 pb-6 pt-16">
-                <p className="eyebrow">Illustrative service concept</p>
-                <p className="mt-4 max-w-sm text-sm leading-relaxed text-black/55">
-                  {content.example}
-                </p>
-              </div>
             </BentoCard>
           </div>
-        </div>
-      </section>
-
-      <section className="section-space section-rule">
-        <div className="site-container">
-          <p className="eyebrow">The problem</p>
-          <RevealText as="h2" className="editorial-heading mt-5 text-[clamp(38px,5vw,64px)]">
-            Where the process gets stuck
-          </RevealText>
-          <div className="mt-8 grid gap-3 md:grid-cols-2">
-            {content.problemPairs.map(({ today, after }, index) => (
-              <div key={today} className="agentic-bento min-h-[180px] p-6">
-                <div className="flex items-center justify-between text-sm text-black/40">
-                  <div className="flex items-center gap-2">
-                    <span className="service-card-icon flex h-7 w-7 items-center justify-center rounded-full">
-                      <ServiceIcon name="circleAlert" size={15} />
-                    </span>
-                    Today
-                  </div>
-                  <span className="service-card-index" aria-hidden="true">
-                    {String(index + 1).padStart(2, "0")}
-                  </span>
-                </div>
-                <p className="mt-3 text-[#6e6e73]">“{today}”</p>
-                <div className="my-5 h-px bg-black/[0.07]" />
-                <div className="flex items-start gap-3">
-                  <ServiceIcon name="arrowRight" size={17} className="mt-0.5 shrink-0 text-black/55" />
-                  <p className="text-sm font-semibold">{after}</p>
-                </div>
+          <div className="mt-8 rounded-2xl border border-black/10 bg-white/65 p-5 md:mt-10 md:p-6">
+            <h2 className="text-xl font-medium">At a glance</h2>
+            <dl className="mt-4 grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
+              <div>
+                <dt className="font-semibold">What it solves</dt>
+                <dd className="mt-1 text-[#3a3a3c]">{content.problemPairs[0]?.today}</dd>
               </div>
-            ))}
+              <div>
+                <dt className="font-semibold"><a href="#service-details" className="underline underline-offset-4">What’s included</a></dt>
+                <dd className="mt-1 text-[#3a3a3c]">{content.features.slice(0, 3).map(({ title }) => title).join(", ")}</dd>
+              </div>
+              <div>
+                <dt className="font-semibold"><a href="#process" className="underline underline-offset-4">How it works</a></dt>
+                <dd className="mt-1 text-[#3a3a3c]">{content.steps.map(({ title }) => title).join(" → ")}</dd>
+              </div>
+              <div>
+                <dt className="font-semibold"><a href="#pricing" className="underline underline-offset-4">{offer.mode === "quote" ? "Get a quote" : "Pricing"}</a></dt>
+                <dd className="mt-1 text-[#3a3a3c]">{offer.mode === "quote" ? "Based on your requirements and project scope." : "See package scope and billing terms."}</dd>
+              </div>
+            </dl>
           </div>
         </div>
       </section>
 
-      <section className="section-space section-rule">
+      <section id="process" className="agentic-dark overflow-x-clip py-12 md:py-16 scroll-mt-28">
         <div className="site-container">
-          <p className="eyebrow">Service scope</p>
-          <RevealText as="h2" className="editorial-heading mt-5 text-[clamp(38px,5vw,64px)]">
-            What the work can involve
-          </RevealText>
-          <p className="mt-3 max-w-3xl text-[#3a3a3c]">
-            The items below describe possible work for this service. Confirm requirements, access, and supported capabilities before agreeing a project scope.
-          </p>
-          <div className="mt-8 grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-            {content.features.map(({ title, benefit }, index) => (
-              <BentoCard key={title} className="p-5">
-                <div className="mb-5 flex items-center justify-between">
-                  <div className="service-card-icon flex h-10 w-10 items-center justify-center rounded-xl text-black/75">
-                    <ServiceIcon name={getFeatureIconName(service.url, index)} size={19} />
-                  </div>
-                  <span className="service-card-index" aria-hidden="true">
-                    {String(index + 1).padStart(2, "0")}
-                  </span>
-                </div>
-                <h3 className="font-semibold">{title}</h3>
-                <p className="mt-2 text-sm text-[#3a3a3c]">{benefit}</p>
-              </BentoCard>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <section className="agentic-dark section-space">
-        <div className="site-container">
-          <p className="eyebrow border-white/20 bg-white/5 text-white/70">The process</p>
-          <RevealText as="h2" className="editorial-heading mt-5 text-[clamp(38px,5vw,64px)]">
-            A practical way to start
-          </RevealText>
-          <div
-            className={`mt-10 grid gap-3 ${
-              content.steps.length === 4 ? "md:grid-cols-2 lg:grid-cols-4" : "md:grid-cols-3"
-            }`}
-          >
+          <h2 className="editorial-heading text-[clamp(34px,5vw,56px)]">A practical way to start</h2>
+          <ol className={"service-process-steps mt-7 grid gap-4 sm:grid-cols-2 " + (content.steps.length === 4 ? "lg:grid-cols-4" : "lg:grid-cols-3")}>
             {content.steps.map(({ title, description }, index) => (
-              <div
-                key={title}
-                className="relative min-h-[260px] rounded-2xl border border-white/10 bg-white/[0.03] p-7"
-              >
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 bg-white/[0.04] font-mono text-[10px] tracking-widest text-white/55">
-                  {String(index + 1).padStart(2, "0")}
+              <li key={title} className="service-process-step flex min-w-0 items-start gap-3 rounded-2xl border border-white/15 bg-white/[0.04] p-5 md:p-6">
+                <span aria-hidden="true" className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-white/20 text-sm text-white/80">
+                  {index + 1}
+                </span>
+                <div className="min-w-0">
+                  <h3 className="text-lg font-medium leading-snug">{title}</h3>
+                  <p className="mt-2 text-base leading-relaxed text-white/75">{description}</p>
                 </div>
-                <div className="absolute inset-x-7 bottom-7">
-                  <h3 className="text-xl font-light">{title}</h3>
-                  <p className="mt-3 text-sm leading-relaxed text-white/60">{description}</p>
-                </div>
-              </div>
+              </li>
             ))}
+          </ol>
+          <InquiryButton className="secondary-button mt-5" message={contactMessage}>
+            Talk through your project
+          </InquiryButton>
+        </div>
+      </section>
+
+      <section id="service-details" className="section-space section-rule scroll-mt-28">
+        <div className="site-container service-disclosure-layout">
+          <div className="service-disclosure-heading">
+            <h2 className="editorial-heading text-[clamp(34px,4.3vw,54px)]">Is this right for your business?</h2>
+            <p className="mt-4 max-w-md border-l-2 border-black/20 pl-4 text-[#3a3a3c]">{content.example}</p>
+          </div>
+          <div className="min-w-0">
+            <div className="grid gap-3">
+              <ServiceDisclosure title="Common situations">
+                <dl className="grid gap-3 sm:grid-cols-2">
+                  {content.problemPairs.map(({ today, after }) => (
+                    <div key={today} className="rounded-xl bg-[#f5f4f0] p-4">
+                      <dt className="text-[#515157]">{today}</dt>
+                      <dd className="mt-2 font-medium">{after}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </ServiceDisclosure>
+              <ServiceDisclosure title="What the work can involve">
+                <p className="mb-3 text-[#3a3a3c]">Confirm requirements, access, and supported capabilities before agreeing a project scope.</p>
+                <ul className="grid gap-3 sm:grid-cols-2">
+                  {content.features.map(({ title, benefit }, index) => (
+                    <li key={title} className="flex items-start gap-3 rounded-xl bg-[#f5f4f0] p-4">
+                      <ServiceIcon name={getFeatureIconName(service.url, index)} size={19} className="mt-0.5 shrink-0" />
+                      <div>
+                        <h3 className="font-medium">{title}</h3>
+                        <p className="mt-1 text-sm text-[#3a3a3c]">{benefit}</p>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </ServiceDisclosure>
+            </div>
+            <InquiryButton className="secondary-button mt-5 gap-2" message={contactMessage}>
+              Ask about my situation
+              <ServiceIcon name="arrowRight" size={16} />
+            </InquiryButton>
           </div>
         </div>
       </section>
 
-      {service.price && (
-        <section id="pricing" className="section-space section-rule">
-          <div className="site-container">
-            <p className="eyebrow">Published pricing</p>
-            <RevealText as="h2" className="editorial-heading mt-5 text-[clamp(38px,5vw,64px)]">
-              Pricing
-            </RevealText>
-            <div className="mt-10 grid gap-3 md:grid-cols-12">
-              <div className="rounded-2xl bg-[#111111] p-8 text-white md:col-span-8">
-                <p className="font-mono text-[10px] tracking-widest text-white/50">{service.name}</p>
-                <p className="mt-6 text-3xl font-light">{service.price}</p>
-                <p className="mt-4 max-w-xl text-sm leading-relaxed text-[#cfcfcf]">
-                  Confirm the exact scope and any project-specific requirements before proceeding.
-                </p>
-              </div>
-              <div className="rounded-2xl border border-black/[0.07] bg-white/70 p-8 md:col-span-4">
-                <p className="font-mono text-[10px] tracking-widest text-black/45">Next step</p>
-                <p className="mt-6 text-lg font-light">Discuss how the service fits your current setup.</p>
-                <button
-                  type="button"
-                  className="primary-button mt-8 w-full"
-                  onClick={() =>
-                    window.dispatchEvent(
-                      new CustomEvent("solvevare-chat-open", {
-                        detail: contactMessage,
-                      }),
-                    )
-                  }
-                >
-                  Discuss this service
-                </button>
-              </div>
-            </div>
-          </div>
-        </section>
-      )}
+      <ServicePricing offer={offer} subject={subject} />
 
       <section className="section-space section-rule">
-        <div className="site-container">
-          <p className="eyebrow">Questions</p>
-          <RevealText as="h2" className="editorial-heading mt-5 text-[clamp(38px,5vw,64px)]">
-            Questions to resolve
-          </RevealText>
-          <div className="mt-8 grid gap-3 md:grid-cols-2">
-            {content.faqs.map(({ question, answer }) => (
-              <BentoCard key={question} className="p-5">
-                <h3 className="font-semibold">{question}</h3>
-                <p className="mt-2 text-[#3a3a3c]">{answer}</p>
-              </BentoCard>
-            ))}
-          </div>
-          {relatedServices.length > 0 && (
-            <div className="mt-8">
-              <p className="mb-3 text-sm font-medium text-[#6e6e73]">Related services</p>
-              <div className="flex flex-wrap gap-2">
-                {relatedServices.map((related) => (
-                  <BentoCard
-                    key={related.url}
-                    className="w-full p-4 sm:w-auto"
-                  >
-                    <Link
-                      className="flex h-full min-w-[220px] items-center gap-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black"
-                      href={related.url}
-                    >
-                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-black/10 bg-white/60 text-black/70">
-                        <ServiceIcon name={getServiceIconName(related.url)} size={17} />
-                      </span>
-                      <span className="text-sm">{related.name}</span>
-                      <ServiceIcon name="arrowRight" size={16} className="ml-auto text-black/40" />
-                    </Link>
-                  </BentoCard>
-                ))}
-              </div>
+        <div className="site-container service-disclosure-layout">
+          <h2 className="service-disclosure-heading editorial-heading text-[clamp(34px,4.3vw,54px)]">Questions to resolve</h2>
+          <div className="min-w-0">
+            <div className="grid gap-3">
+              {content.faqs.map(({ question, answer }) => (
+                <ServiceDisclosure key={question} title={question}>
+                  <p className="max-w-prose text-[#3a3a3c]">{answer}</p>
+                </ServiceDisclosure>
+              ))}
             </div>
-          )}
+            <InquiryButton className="secondary-button mt-5 gap-2" message={contactMessage}>
+              Ask another question
+              <ServiceIcon name="arrowRight" size={16} />
+            </InquiryButton>
+            {relatedServices.length > 0 && (
+              <div className="mt-8">
+                <p className="mb-3 text-sm font-medium text-[#6e6e73]">Related services</p>
+                <div className="flex flex-wrap gap-2">
+                  {relatedServices.map((related) => (
+                    <BentoCard
+                      key={related.url}
+                      className="w-full p-4 sm:w-auto"
+                    >
+                      <Link
+                        className="flex h-full min-w-[220px] items-center gap-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black"
+                        href={related.url}
+                      >
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-black/10 bg-white/60 text-black/70">
+                          <ServiceIcon name={getServiceIconName(related.url)} size={17} />
+                        </span>
+                        <span className="text-sm">{related.name}</span>
+                        <ServiceIcon name="arrowRight" size={16} className="ml-auto text-black/40" />
+                      </Link>
+                    </BentoCard>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       </section>
 
-      <section className="relative overflow-hidden border-t border-black/[0.06] px-6 py-32">
+      <section className="relative overflow-hidden border-t border-black/[0.06] px-6 py-16 md:py-24">
         <img
           src="/images/footer.png"
           alt=""
@@ -320,19 +269,9 @@ export function ServicePageTemplate({ service, industry, locationState, location
             {content.ctaDescription}
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
-            <button
-              type="button"
-              className="primary-button bg-white text-[#111111]"
-              onClick={() =>
-                window.dispatchEvent(
-                  new CustomEvent("solvevare-chat-open", {
-                    detail: contactMessage,
-                  }),
-                )
-              }
-            >
+            <InquiryButton className="primary-button" message={contactMessage}>
               Discuss this service
-            </button>
+            </InquiryButton>
             <a className="secondary-button" href="https://calendly.com/solvevare">
               Book a 20-minute call
             </a>

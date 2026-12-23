@@ -29,23 +29,54 @@ const CHAT_TOPICS: Array<[RegExp, string]> = [
 export function ChatBar() {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState("");
+  const [contextualInquiry, setContextualInquiry] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [stage, setStage] = useState<ChatStage>("need");
   const [typing, setTyping] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const stageRef = useRef<ChatStage>("need");
+  const leadRef = useRef({ need: "", business: "" });
+  const submissionKey = useRef<string | null>(null);
   const messageId = useRef(0);
   const timers = useRef<number[]>([]);
+  const dockRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   const panelRef = useRef<HTMLElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const onOpen = (event: Event) => {
-      const detail = (event as CustomEvent<string>).detail;
-      setDraft(detail ?? "");
+      const detail = (event as CustomEvent<string | { message: string }>).detail;
       setOpen(true);
+      if (typing || submitting) return;
+
+      setContextualInquiry(typeof detail === "object" && detail !== null);
+      setDraft(typeof detail === "string" ? detail : detail?.message ?? "");
+      inputRef.current?.focus({ preventScroll: true });
     };
     window.addEventListener("solvevare-chat-open", onOpen);
     return () => window.removeEventListener("solvevare-chat-open", onOpen);
+  }, [typing, submitting]);
+
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    const dock = dockRef.current;
+    if (!viewport || !dock) return;
+
+    const updateViewport = () => {
+      const inset = viewport.scale === 1
+        ? Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop)
+        : 0;
+      dock.style.setProperty("--chat-keyboard-inset", inset + "px");
+      dock.style.setProperty("--chat-visible-height", viewport.height + "px");
+    };
+    updateViewport();
+    viewport.addEventListener("resize", updateViewport);
+    viewport.addEventListener("scroll", updateViewport);
+    return () => {
+      viewport.removeEventListener("resize", updateViewport);
+      viewport.removeEventListener("scroll", updateViewport);
+    };
   }, []);
 
   useEffect(() => {
@@ -67,9 +98,38 @@ export function ChatBar() {
     if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight;
   }, [messages, open, typing]);
 
+  const submitLead = async (contact: string) => {
+    if (!submissionKey.current) submissionKey.current = crypto.randomUUID();
+
+    const response = await fetch("/api/contact", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        idempotencyKey: submissionKey.current,
+        need: leadRef.current.need,
+        business: leadRef.current.business,
+        contact,
+        website: websiteRef.current?.value ?? "",
+      }),
+    });
+
+    let result: { ok?: boolean; message?: string } | null = null;
+    try {
+      result = (await response.json()) as { ok?: boolean; message?: string };
+    } catch {
+      result = null;
+    }
+
+    if (!response.ok || !result?.ok) {
+      throw new Error(
+        result?.message ?? "We couldn’t send your message just now. Your details are still here; please try again.",
+      );
+    }
+  };
+
   const sendMessage = (text: string, kind: ChatKind = "message") => {
     const value = text.trim();
-    if (!value) return;
+    if (!value || typing || submitting) return;
 
     setMessages((current) => [
       ...current,
@@ -86,57 +146,90 @@ export function ChatBar() {
       const currentStage = stageRef.current;
       let nextStage = currentStage;
       let response: string;
+      const finish = (reply: string, stage: ChatStage) => {
+        stageRef.current = stage;
+        setStage(stage);
+        setMessages((current) => [
+          ...current,
+          { id: messageId.current++, sender: "solvevare", text: reply },
+        ]);
+        setTyping(false);
+      };
 
       if (kind === "service") {
+        leadRef.current = { need: value, business: "" };
+        submissionKey.current = null;
         response = "Good pick. What kind of business is it for, and what’s happening right now?";
         nextStage = "business";
       } else if (kind === "human") {
-        response = "Of course. What’s the best email or phone number to reach you?";
-        nextStage = "contact";
+        leadRef.current.need = value;
+        response = "Of course. What kind of business is it, and what would you like to discuss?";
+        nextStage = "business";
       } else if (currentStage === "need") {
+        leadRef.current.need = value;
         const topic = CHAT_TOPICS.find(([pattern]) => pattern.test(value));
         response = topic
           ? `We can help with ${topic[1]}. What kind of business is it for?`
           : "Thanks. What kind of business is it?";
         nextStage = "business";
       } else if (currentStage === "business") {
-        response = "Got it. What’s the best email or phone number to send a plan and a ballpark price to?";
+        leadRef.current.business = value;
+        response = "Got it. What’s the best email or phone number for the Solvevare team to reach you?";
         nextStage = "contact";
       } else if (currentStage === "contact") {
-        const isValidEmail = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value);
-        const isValidPhone = value.replace(/\D/g, "").length >= 7;
+        const isValidEmail = /^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(value);
+        const digitCount = value.replace(/\D/g, "").length;
+        const isValidPhone =
+          /^\+?[0-9][0-9 ().-]*$/.test(value) && digitCount >= 7 && digitCount <= 15;
         if (isValidEmail || isValidPhone) {
-          response = "Thanks! This chat is saved, and a real person from our team will reply during US business hours. Prefer to talk now? Call (661) 548-4013.";
-          nextStage = "done";
+          setSubmitting(true);
+          void submitLead(value)
+            .then(() => {
+              finish(
+                "Thanks! Solvevare’s email server accepted your message. A real person from Solvevare reads every chat.",
+                "done",
+              );
+            })
+            .catch((error: unknown) => {
+              setDraft(value);
+              finish(
+                error instanceof Error
+                  ? error.message
+                  : "We couldn’t send your message just now. Your details are still here; please try again.",
+                "contact",
+              );
+            })
+            .finally(() => setSubmitting(false));
+          return;
         } else {
           response = "That doesn’t look like an email or a phone number. Could you check it?";
+          setDraft(value);
         }
       } else {
-        response = "Added. The team will see it with the rest of your chat.";
+        response = "Thanks for sharing that. What else would you like to know?";
       }
 
-      stageRef.current = nextStage;
-      setStage(nextStage);
-      setMessages((current) => [
-        ...current,
-        { id: messageId.current++, sender: "solvevare", text: response },
-      ]);
-      setTyping(false);
+      finish(response, nextStage);
     }, 700);
     timers.current.push(timer);
   };
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    sendMessage(draft);
+    if (!draft.trim() || typing || submitting) return;
+    inputRef.current?.focus({ preventScroll: true });
+    sendMessage(draft, contextualInquiry ? "service" : "message");
+    setContextualInquiry(false);
   };
 
-  const hint = stage === "contact" ? "Your email or phone number" : "Ask anything";
+  const inputStage = contextualInquiry ? "need" : stage;
+  const hint = inputStage === "contact" ? "Your email or phone number" : "Ask anything";
+  const websiteRef = useRef<HTMLInputElement>(null);
 
   return (
-    <>
+    <div ref={dockRef}>
       {open && (
-        <div className="fixed inset-x-0 bottom-[112px] z-[55] flex justify-center px-4 pointer-events-none">
+        <div className="solvevare-chat-panel fixed inset-x-0 z-[55] flex justify-center px-4 pointer-events-none">
           <section
             ref={panelRef}
             className="pointer-events-auto w-[760px] max-w-full overflow-hidden rounded-[24px] border border-[#e5e5ea] bg-white shadow-[0_24px_70px_rgba(0,0,0,0.16)]"
@@ -176,7 +269,7 @@ export function ChatBar() {
             </div>
             <div
               ref={listRef}
-              className="flex max-h-[360px] flex-col gap-[14px] overflow-y-auto p-[18px_20px]"
+              className="solvevare-chat-messages flex flex-col gap-[14px] overflow-y-auto overscroll-contain p-[18px_20px]"
               aria-live="polite"
             >
               {messages.map((message) => (
@@ -224,11 +317,22 @@ export function ChatBar() {
         </div>
       )}
 
-      <div className="solvevare-chat-bar fixed inset-x-0 bottom-0 z-[60] flex flex-col items-center px-4 pb-[14px] pointer-events-none">
+      <div className="solvevare-chat-bar fixed inset-x-0 z-[60] flex flex-col items-center px-4 pointer-events-none">
         <form
           onSubmit={submit}
-          className="solvevare-chat-launch relative flex h-[62px] w-full max-w-[760px] items-center gap-[10px] rounded-[31px] border border-[#d9d9de] bg-white py-0 pl-6 pr-[9px] shadow-[0_12px_40px_rgba(0,0,0,0.12)] pointer-events-auto"
+          aria-busy={submitting}
+          style={{ backdropFilter: "blur(18px) saturate(1.25)", WebkitBackdropFilter: "blur(18px) saturate(1.25)" }}
+          className="solvevare-chat-launch relative flex h-[62px] w-full max-w-[760px] items-center gap-[10px] rounded-[31px] border py-0 pl-6 pr-[9px] shadow-[0_12px_40px_rgba(0,0,0,0.12)] pointer-events-auto"
         >
+          <input
+            ref={websiteRef}
+            type="text"
+            name="website"
+            tabIndex={-1}
+            autoComplete="off"
+            aria-hidden="true"
+            className="absolute -left-[10000px] h-px w-px opacity-0"
+          />
           <span
             className="absolute inset-y-0 left-6 flex items-center pointer-events-none"
             aria-hidden="true"
@@ -237,19 +341,22 @@ export function ChatBar() {
           </span>
           {!draft && (
             <span
-              className="solvevare-chat-prompt absolute inset-y-0 left-6 flex items-center text-[17px] leading-[1.1] text-[#8e8e93] pointer-events-none"
+              className="solvevare-chat-prompt absolute inset-y-0 left-6 flex items-center text-[17px] leading-[1.1] text-[#515157] pointer-events-none"
               aria-hidden="true"
             >
               {hint}
             </span>
           )}
           <input
+            ref={inputRef}
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
+            readOnly={typing || submitting}
+            maxLength={inputStage === "business" ? 300 : inputStage === "contact" ? 254 : 2000}
             onFocus={() => {
               if (messages.length > 0 && !open) setOpen(true);
             }}
-            aria-label="Ask Solvevare anything"
+            aria-label={hint}
             autoComplete="off"
             className="relative z-[1] h-full min-w-0 flex-1 border-0 bg-transparent text-[17px] text-[#1d1d1f] outline-none"
           />
@@ -257,7 +364,10 @@ export function ChatBar() {
             className="solvevare-chat-send grid h-11 w-11 shrink-0 place-items-center rounded-full border-0 text-white"
             type="submit"
             aria-label="Send"
-            style={{ backgroundColor: draft.trim() ? "#111111" : "#c7c7cc" }}
+            disabled={typing || submitting || !draft.trim()}
+            style={{
+              backgroundColor: draft.trim() && !typing && !submitting ? "#111111" : "#c7c7cc",
+            }}
           >
             <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
               <path
@@ -271,10 +381,10 @@ export function ChatBar() {
             </svg>
           </button>
         </form>
-        <p className="solvevare-chat-caption mt-2 text-xs text-[#86868b]">
+        <p className="solvevare-chat-caption mt-1 rounded-full bg-[#f5f4f0] px-2 py-0.5 text-xs text-[#515157]">
           A real person from Solvevare reads every chat.
         </p>
       </div>
-    </>
+    </div>
   );
 }

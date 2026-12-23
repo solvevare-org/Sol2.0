@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { serviceCatalog } from "@/content/services/catalog";
+import { serviceGroups } from "@/content/services/groups";
 import { getServicePageContent } from "@/content/services/pages";
 import { RevealText } from "@/components/RevealText";
 import { BentoCard } from "@/components/BentoCard";
@@ -23,15 +24,6 @@ export const metadata: Metadata = {
     title: "Solvevare Services",
     description: "Browse 42 services for GoHighLevel, AI, marketing, software, sales, and cloud operations.",
   },
-};
-
-const groupNames: Record<string, string> = {
-  gohighlevel: "GoHighLevel",
-  "ai-agents": "AI agents",
-  marketing: "Marketing",
-  software: "Software",
-  "go-to-market": "Go-to-market",
-  cloud: "Cloud",
 };
 
 const groupDescriptions: Record<string, string> = {
@@ -131,7 +123,7 @@ export default function ServicesPage() {
 
       <ServicesCategoryNav />
 
-      {Object.entries(groupNames).map(([group, name]) => {
+      {serviceGroups.map(({ slug: group, name }) => {
         const services = serviceCatalog.filter((service) => service.group === group);
         return (
           <section id={group} key={group} className="section-space scroll-mt-36 border-t border-black/[0.06]">

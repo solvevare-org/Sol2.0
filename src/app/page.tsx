@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { serviceCatalog } from "@/content/services/catalog";
+import { serviceGroups, type ServiceGroup } from "@/content/services/groups";
 import { industryRegistry } from "@/content/industries/industries";
 import { HomepageActions } from "@/components/HomepageActions";
 import { RevealText } from "@/components/RevealText";
@@ -25,38 +26,14 @@ export const metadata: Metadata = {
   },
 };
 
-const serviceGroups = [
-  {
-    number: "01",
-    title: "GoHighLevel",
-    description: "Set up, migrate, automate, and support the CRM around how your business operates.",
-  },
-  {
-    number: "02",
-    title: "AI agents",
-    description: "Build call handling, follow-up, chat, booking, and reporting workflows.",
-  },
-  {
-    number: "03",
-    title: "Marketing",
-    description: "Improve advertising, search, reviews, email, and customer reactivation.",
-  },
-  {
-    number: "04",
-    title: "Software",
-    description: "Build websites, CRMs, applications, integrations, and stores around work your tools do not cover.",
-  },
-  {
-    number: "05",
-    title: "Go-to-market",
-    description: "Define the offer, market, pricing, sales motion, and prospect data for a repeatable launch.",
-  },
-  {
-    number: "06",
-    title: "Cloud",
-    description: "Set up hosting, AWS, migrations, backups, and security for reliable applications and websites.",
-  },
-];
+const groupDescriptions: Record<ServiceGroup, string> = {
+  gohighlevel: "Set up, migrate, automate, and support the CRM around how your business operates.",
+  marketing: "Improve advertising, search, reviews, email, and customer reactivation.",
+  "go-to-market": "Define the offer, market, pricing, sales motion, and prospect data for a repeatable launch.",
+  "ai-agents": "Build call handling, follow-up, chat, booking, and reporting workflows.",
+  software: "Build websites, CRMs, applications, integrations, and stores around work your tools do not cover.",
+  cloud: "Set up hosting, AWS, migrations, backups, and security for reliable applications and websites.",
+};
 
 const systemCapabilities = [
   {
@@ -88,7 +65,7 @@ export default function Home() {
     <>
       <SolvevareIntro />
 
-      <section className="relative h-screen min-h-[680px] overflow-hidden bg-[#f5f4f0]">
+      <section className="relative grid min-h-[max(680px,100svh)] items-end overflow-hidden bg-[#f5f4f0]">
         <video
           aria-hidden="true"
           autoPlay
@@ -125,13 +102,13 @@ export default function Home() {
         <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-[38%] backdrop-blur-[6px] [mask-image:linear-gradient(to_top,black,transparent)]" />
         <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-[55%] backdrop-blur-[2px] [mask-image:linear-gradient(to_top,black,transparent)]" />
 
-        <div className="absolute inset-x-0 bottom-0 z-30 mx-auto flex max-w-[1152px] px-6 pb-12 md:px-12 md:pb-12 lg:px-0">
+        <div className="relative z-30 mx-auto w-full max-w-[1152px] px-6 pb-12 pt-32 md:px-12">
           <div className="home-hero-copy max-w-3xl">
             <h1
-              className="text-[clamp(52px,8vw,96px)] font-light leading-[1.0] tracking-[-0.04em]"
+              className="text-[clamp(42px,8vw,96px)] font-light leading-[1.0] tracking-[-0.04em]"
               style={{ fontFamily: '"IBM Plex Sans", sans-serif' }}
             >
-              Your business<br />systems, working<br />together.
+              Your business,<br />working as one.
             </h1>
             <p className="mt-8 max-w-xl text-base leading-relaxed text-black/55">
               Solvevare brings GoHighLevel, AI agents, marketing, software, and cloud work into one practical system.
@@ -149,12 +126,12 @@ export default function Home() {
           </div>
 
           <div id="services" className="home-service-categories">
-            {serviceGroups.map((group) => {
-              const services = serviceCatalog.filter((service) => service.group === group.title.toLowerCase().replaceAll(" ", "-"));
+            {serviceGroups.map(({ slug, name }) => {
+              const services = serviceCatalog.filter((service) => service.group === slug);
               return (
-                <section key={group.title} className="home-service-category" aria-labelledby={`home-category-${group.number}`}>
-                  <h3 id={`home-category-${group.number}`}>{group.title}</h3>
-                  <p>{group.description}</p>
+                <section key={slug} className="home-service-category" aria-labelledby={`home-category-${slug}`}>
+                  <h3 id={`home-category-${slug}`}>{name}</h3>
+                  <p>{groupDescriptions[slug]}</p>
                   <div className="home-service-options">
                     {services.map((service) => (
                       <HomepageServiceChoice key={service.url} service={service} />

@@ -177,8 +177,35 @@ html[data-home-intro-seen="true"] .solvevare-intro {
   line-height: normal;
 }
 
+html {
+  scroll-padding-bottom: calc(108px + env(safe-area-inset-bottom, 0px));
+}
+
+.solvevare-chat-bar {
+  bottom: var(--chat-keyboard-inset, 0px);
+  padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+}
+
+.solvevare-chat-panel {
+  bottom: calc(105px + var(--chat-keyboard-inset, 0px) + env(safe-area-inset-bottom, 0px));
+}
+
+.solvevare-chat-messages {
+  max-height: max(32px, min(360px, calc(var(--chat-visible-height, 100dvh) - 190px)));
+  overflow-wrap: anywhere;
+}
+
 .solvevare-chat-launch {
+  background: #fff;
+  border-color: rgba(17, 17, 17, 0.18);
   transition: box-shadow 450ms ease, border-color 450ms ease;
+}
+
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .solvevare-chat-launch {
+    background: rgba(255, 255, 255, 0.78);
+    border-color: rgba(255, 255, 255, 0.76);
+  }
 }
 
 .solvevare-chat-launch:focus-within {
@@ -598,41 +625,71 @@ a {
   position: relative;
   display: inline-flex;
   min-height: 44px;
-  overflow: hidden;
+  max-width: 100%;
   align-items: stretch;
-  border: 1px solid #111111;
+  overflow: hidden;
+  border: 1px solid #111;
   border-radius: 8px;
-  background: #111111;
-  color: #ffffff;
-  will-change: transform;
-  transition: transform 550ms cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 550ms cubic-bezier(0.2, 0.8, 0.2, 1), background-color 350ms ease;
+  background: #111;
+  color: #fff;
+  transition: transform 550ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 550ms cubic-bezier(0.2, 0.8, 0.2, 1), background-color 350ms ease;
 }
 
 .home-service-choice::after {
   position: absolute;
-  top: 0;
-  bottom: 0;
+  inset-block: 0;
   left: -80%;
   width: 55%;
-  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.26), transparent);
+  background: linear-gradient(100deg, transparent, rgb(255 255 255 / 26%), transparent);
   content: "";
   pointer-events: none;
   transform: skewX(-20deg);
   transition: left 900ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-.home-service-choice:hover {
-  transform: translateY(-3px) scale(1.04);
-  background: #262628;
-  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.2), 0 3px 8px rgba(0, 0, 0, 0.12);
+.home-service-choice-button {
+  min-width: 0;
+  min-height: 42px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  padding: 0 16px;
+  font-size: 14px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+  cursor: pointer;
 }
 
-.home-service-choice:hover::after {
-  left: 140%;
+.home-service-choice-link {
+  display: grid;
+  flex: 0 0 36px;
+  place-items: center;
+  border-left: 1px solid rgb(255 255 255 / 22%);
+  color: rgb(255 255 255 / 82%);
+  transition: color 200ms ease, background-color 200ms ease;
+}
+
+@media (hover: hover) {
+  .home-service-choice:hover {
+    z-index: 1;
+    transform: translateY(-3px) scale(1.04);
+    background: #262628;
+    box-shadow: 0 14px 30px rgb(0 0 0 / 20%), 0 3px 8px rgb(0 0 0 / 12%);
+  }
+
+  .home-service-choice:hover::after {
+    left: 140%;
+  }
+
+  .home-service-choice-link:hover {
+    background: rgb(255 255 255 / 12%);
+    color: #fff;
+  }
 }
 
 .home-service-choice:active {
-  transform: translateY(0) scale(0.96);
+  transform: scale(0.96);
   transition-duration: 150ms;
 }
 
@@ -641,30 +698,187 @@ a {
   outline-offset: 3px;
 }
 
-.home-service-choice-button {
-  min-height: 42px;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  padding: 0 16px;
-  font-size: 14px;
-  font-weight: 500;
+.home-service-choice-button:focus-visible,
+.home-service-choice-link:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -3px;
+}
+
+@media (max-width: 640px), (pointer: coarse) {
+  .home-service-choice-link {
+    flex-basis: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-service-choice,
+  .home-service-choice:active,
+  .home-service-choice:hover {
+    transform: none;
+    transition: none;
+  }
+
+  .home-service-choice::after {
+    display: none;
+  }
+}
+
+.industry-card-inquiry:focus-visible,
+.service-disclosure summary:focus-visible {
+  outline: 2px solid #111;
+  outline-offset: 2px;
+}
+
+.industry-card-inquiry {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border: 1px solid rgba(17, 17, 17, 0.15);
+  border-radius: 50%;
+  background: #fff;
+  color: #272729;
   cursor: pointer;
 }
 
-.home-service-choice-link {
-  display: grid;
-  width: 36px;
-  flex: 0 0 36px;
-  place-items: center;
-  border-left: 1px solid rgba(255, 255, 255, 0.22);
-  color: rgba(255, 255, 255, 0.82);
-  transition: color 200ms ease, background-color 200ms ease;
+.industry-card-inquiry:hover {
+  background: #f5f4f0;
 }
 
-.home-service-choice-link:hover {
-  background: rgba(255, 255, 255, 0.12);
-  color: #ffffff;
+.service-disclosure-layout {
+  display: grid;
+  align-items: start;
+  gap: clamp(24px, 5vw, 72px);
+}
+
+@media (min-width: 900px) {
+  .service-disclosure-layout {
+    grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.35fr);
+  }
+
+  .service-disclosure-layout:has(.service-disclosure[open]) > .service-disclosure-heading {
+    position: sticky;
+    top: 104px;
+  }
+}
+
+.service-disclosure {
+  border: 1px solid rgb(17 17 17 / 10%);
+  border-radius: 16px;
+  background: rgb(255 255 255 / 76%);
+  transition: background-color 180ms ease, border-color 180ms ease;
+}
+
+.service-disclosure[open] {
+  border-color: rgb(17 17 17 / 19%);
+  background: #fff;
+}
+
+.service-disclosure summary {
+  display: flex;
+  min-height: 60px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px clamp(14px, 2vw, 20px);
+  border-radius: inherit;
+  list-style: none;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.service-disclosure summary::-webkit-details-marker {
+  display: none;
+}
+
+.service-disclosure-indicator {
+  position: relative;
+  display: grid;
+  flex: 0 0 32px;
+  height: 32px;
+  place-items: center;
+  border: 1px solid rgb(17 17 17 / 11%);
+  border-radius: 50%;
+  background: #f5f4f0;
+  color: #111;
+  transition: color 180ms ease, background-color 180ms ease, transform 180ms ease;
+}
+
+.service-disclosure-indicator::before,
+.service-disclosure-indicator::after {
+  position: absolute;
+  width: 12px;
+  height: 1.5px;
+  border-radius: 1px;
+  background: currentColor;
+  content: "";
+}
+
+.service-disclosure-indicator::after {
+  transform: rotate(90deg);
+  transition: transform 180ms ease, opacity 180ms ease;
+}
+
+.service-disclosure[open] .service-disclosure-indicator {
+  background: #111;
+  color: #fff;
+}
+
+.service-disclosure[open] .service-disclosure-indicator::after {
+  transform: rotate(0deg);
+  opacity: 0;
+}
+
+@media (hover: hover) {
+  .service-disclosure:has(> summary:hover) {
+    border-color: rgb(17 17 17 / 26%);
+    background: #fff;
+  }
+
+  .service-disclosure summary:hover .service-disclosure-indicator {
+    transform: scale(1.08);
+  }
+}
+
+.service-disclosure-content {
+  margin-inline: clamp(14px, 2vw, 20px);
+  padding-block: 16px 20px;
+  border-top: 1px solid rgb(17 17 17 / 8%);
+}
+
+@supports selector(::details-content) and (interpolate-size: allow-keywords) {
+  .service-disclosure::details-content {
+    interpolate-size: allow-keywords;
+    overflow: clip;
+    block-size: 0;
+    opacity: 0;
+    transition: block-size 260ms cubic-bezier(0.2, 0.75, 0.25, 1),
+      opacity 180ms ease, content-visibility 260ms allow-discrete;
+  }
+
+  .service-disclosure[open]::details-content {
+    block-size: auto;
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .service-disclosure,
+  .service-disclosure-indicator,
+  .service-disclosure-indicator::after {
+    transition: none;
+  }
+
+  .service-disclosure summary:hover .service-disclosure-indicator {
+    transform: none;
+  }
+
+  .service-disclosure::details-content {
+    transition: none;
+  }
 }
 
 .home-service-choice-link svg {
@@ -906,6 +1120,60 @@ a {
 .agentic-dark {
   background: #111111;
   color: #ffffff;
+}
+
+@keyframes service-process-enter {
+  from {
+    opacity: 0;
+    transform: translateX(40px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@supports (animation-timeline: view()) and (animation-range: entry 0% entry 100%) {
+  @media (prefers-reduced-motion: no-preference) {
+    .service-process-step {
+      animation: service-process-enter 1ms cubic-bezier(0.22, 1, 0.36, 1) both;
+      animation-timeline: view(block);
+      animation-range: entry 0% entry 60%;
+    }
+
+    @media (min-width: 640px) and (max-width: 1023px) {
+      .service-process-step:nth-child(even) {
+        animation-range: entry 18% entry 78%;
+      }
+    }
+
+    @media (min-width: 1024px) {
+      .service-process-steps {
+        view-timeline-name: --service-process-view;
+      }
+
+      .service-process-step {
+        animation-timeline: --service-process-view;
+        animation-range: entry var(--step-start, 0%) entry var(--step-end, 42%);
+      }
+
+      .service-process-step:nth-child(2) {
+        --step-start: 22%;
+        --step-end: 65%;
+      }
+
+      .service-process-step:nth-child(3) {
+        --step-start: 44%;
+        --step-end: 86%;
+      }
+
+      .service-process-step:nth-child(4) {
+        --step-start: 58%;
+        --step-end: 100%;
+      }
+    }
+  }
 }
 
 .agentic-dark .eyebrow {

@@ -3,18 +3,10 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ServiceIcon, getGroupIconName } from "@/components/ServiceIcon";
-
-const categories = [
-  { slug: "gohighlevel", name: "GoHighLevel" },
-  { slug: "ai-agents", name: "AI Agents" },
-  { slug: "marketing", name: "Marketing" },
-  { slug: "software", name: "Software" },
-  { slug: "go-to-market", name: "Go-to-Market" },
-  { slug: "cloud", name: "Cloud" },
-];
+import { serviceGroups as categories } from "@/content/services/groups";
 
 export function ServicesCategoryNav() {
-  const [activeCategory, setActiveCategory] = useState(categories[0].slug);
+  const [activeCategory, setActiveCategory] = useState<string>(categories[0].slug);
 
   useEffect(() => {
     const sections = categories

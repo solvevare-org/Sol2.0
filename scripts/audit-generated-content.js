@@ -4,9 +4,10 @@ const path = require("path");
 const ts = require("typescript");
 
 const root = process.cwd();
-const outputDirectory = path.join(root, "out");
+const buildDirectory = path.join(root, ".next");
+const outputDirectory = path.join(buildDirectory, "server", "app");
 const docsDirectory = path.join(root, "docs");
-const reportPath = path.join(docsDirectory, "content-audit-report.csv");
+const reportPath = path.join(buildDirectory, "content-audit-report.csv");
 fs.mkdirSync(docsDirectory, { recursive: true });
 const errors = [];
 const moduleCache = new Map();
@@ -70,18 +71,13 @@ function getAttribute(html, name) {
 function urlFromHtmlFile(filename) {
   const relative = path.relative(outputDirectory, filename).replace(/\\/g, "/");
   if (relative === "index.html") return "/";
-  return `/${relative.replace(/index\.html$/, "")}`;
+  return `/${relative.replace(/\.html$/, "")}/`;
 }
 
 function routeFile(url) {
   const pathname = decodeURIComponent(new URL(url, "https://solvevare.com").pathname);
-  const normalized = pathname.startsWith("/") ? pathname : `/${pathname}`;
-  const directoryPath = path.join(outputDirectory, normalized.replace(/^\/+|\/+$/g, ""));
-  if (normalized.endsWith("/")) return path.join(directoryPath, "index.html");
-  if (fs.existsSync(path.join(directoryPath, "index.html"))) {
-    return path.join(directoryPath, "index.html");
-  }
-  return `${directoryPath}.html`;
+  const route = pathname.replace(/^\/+|\/+$/g, "") || "index";
+  return path.join(outputDirectory, `${route}.html`);
 }
 
 function normalizeText(value) {
@@ -130,8 +126,8 @@ function parseCsv(text) {
   return rows;
 }
 
-if (!fs.existsSync(outputDirectory)) {
-  console.error("Static export directory 'out' was not found. Run npm run build first.");
+if (!fs.existsSync(path.join(buildDirectory, "prerender-manifest.json")) || !fs.existsSync(outputDirectory)) {
+  console.error("Next.js production output is missing. Run npm run build first.");
   process.exit(1);
 }
 
@@ -219,7 +215,7 @@ const descriptionOwners = new Map();
 
 for (const filename of htmlFiles) {
   const url = urlFromHtmlFile(filename);
-  if (url === "/404.html" || url === "/404/" || url === "/_not-found/") continue;
+  if (url === "/404/" || url.startsWith("/_")) continue;
   const html = fs.readFileSync(filename, "utf8");
   const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
   const descriptionTag = (html.match(/<meta\b[^>]*name=["']description["'][^>]*>/i) || [""])[0];
@@ -352,9 +348,9 @@ if (!servicesPage) {
       detailPage.errors.push("service page has no mapped illustration");
       continue;
     }
-    const exportedImage = path.join(outputDirectory, visual.imagePath.slice(1));
-    if (!fs.existsSync(exportedImage) || !detailHtml.includes(visual.imagePath)) {
-      detailPage.errors.push(`service illustration is missing from static export: ${visual.imagePath}`);
+    const publicImage = path.join(root, "public", visual.imagePath.slice(1));
+    if (!fs.existsSync(publicImage) || !detailHtml.includes(visual.imagePath)) {
+      detailPage.errors.push(`service illustration is missing from generated page or public assets: ${visual.imagePath}`);
     }
     for (const iconName of visual.featureIcons) {
       if (!detailHtml.includes(`data-service-icon="${iconName}"`)) {
@@ -373,7 +369,7 @@ const sitemapNames = [
 const sitemapUrls = new Set();
 const sitemapFiles = new Map();
 for (const name of sitemapNames) {
-  const filename = path.join(outputDirectory, name);
+  const filename = path.join(outputDirectory, `${name}.body`);
   if (!fs.existsSync(filename)) {
     errors.push(`Missing sitemap file: ${name}`);
     continue;
@@ -535,7 +531,7 @@ if (!fs.existsSync(keywordMapPath)) {
     if (previous) errors.push(`Duplicate primary keyword "${keyword}" on ${previous} and ${row.URL}`);
     else keywordOwners.set(keyword, row.URL);
   }
-  if (headers.length) {
+  if (headers.length && process.argv.includes("--refresh-keyword-map")) {
     const refreshed = [
       headers,
       ...keywordRows.map((row) => headers.map((header) => row[header] ?? "")),
