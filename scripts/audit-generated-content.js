@@ -8,6 +8,7 @@ const buildDirectory = path.join(root, ".next");
 const outputDirectory = path.join(buildDirectory, "server", "app");
 const docsDirectory = path.join(root, "docs");
 const reportPath = path.join(buildDirectory, "content-audit-report.csv");
+const isVercelBuild = process.env.VERCEL === "1";
 fs.mkdirSync(docsDirectory, { recursive: true });
 const errors = [];
 const moduleCache = new Map();
@@ -134,13 +135,14 @@ function parseCsv(text) {
   return rows;
 }
 
-if (!fs.existsSync(path.join(buildDirectory, "prerender-manifest.json")) || !fs.existsSync(outputDirectory)) {
+const prerenderManifestPath = path.join(buildDirectory, "prerender-manifest.json");
+if (!fs.existsSync(prerenderManifestPath) || (!isVercelBuild && !fs.existsSync(outputDirectory))) {
   console.error("Next.js production output is missing. Run npm run build first.");
   process.exit(1);
 }
 
 const prerenderManifest = JSON.parse(
-  fs.readFileSync(path.join(buildDirectory, "prerender-manifest.json"), "utf8"),
+  fs.readFileSync(prerenderManifestPath, "utf8"),
 );
 const prerenderedRoutes = new Set(
   Object.entries(prerenderManifest.routes)
@@ -230,6 +232,48 @@ for (const state of locationStates) {
   }
 }
 
+const sitemapNames = [
+  "sitemap-core.xml",
+  "sitemap-industries.xml",
+  "sitemap-locations.xml",
+  "sitemap-content.xml",
+];
+if (isVercelBuild) {
+  for (const expected of expectedRoutes) {
+    if (!prerenderedRoutes.has(normalizeRoute(expected))) {
+      errors.push(`Expected static route is missing: ${expected}`);
+    }
+  }
+  for (const route of ["/robots.txt", "/sitemap.xml", ...sitemapNames.map((name) => `/${name}`)]) {
+    const details = prerenderManifest.routes[route];
+    if (
+      !details ||
+      details.routeType !== "route" ||
+      details.response !== "complete" ||
+      details.compute !== "static"
+    ) {
+      errors.push(`Expected static route handler is missing: ${route}`);
+    }
+  }
+
+  if (errors.length) {
+    console.error(`Generated route manifest audit failed: ${errors.length} route error(s).`);
+    for (const error of [...new Set(errors)]) console.error(`- ${error}`);
+    process.exit(1);
+  }
+
+  console.log(
+    `Vercel route manifest audit passed: ${expectedRoutes.size} static pages and ${sitemapNames.length + 2} route handlers. Skipped HTML and sitemap body checks because the Vercel adapter relocates build files before npm postbuild.`,
+  );
+  process.exit(0);
+}
+
+for (const expected of expectedRoutes) {
+  if (!prerenderedRoutes.has(normalizeRoute(expected))) {
+    errors.push(`Expected static route is missing: ${expected}`);
+  }
+}
+
 const htmlFiles = collectFiles(outputDirectory).filter((filename) => filename.endsWith(".html"));
 const rows = [];
 const routeByUrl = new Map();
@@ -302,11 +346,6 @@ for (const filename of htmlFiles) {
   }
 }
 
-for (const expected of expectedRoutes) {
-  if (!prerenderedRoutes.has(normalizeRoute(expected))) {
-    errors.push(`Expected static route is missing: ${expected}`);
-  }
-}
 for (const actual of routeByUrl.keys()) {
   if (!expectedRoutes.has(actual)) errors.push(`Unexpected static HTML route: ${actual}`);
 }
@@ -386,12 +425,6 @@ if (!servicesPage) {
   }
 }
 
-const sitemapNames = [
-  "sitemap-core.xml",
-  "sitemap-industries.xml",
-  "sitemap-locations.xml",
-  "sitemap-content.xml",
-];
 const sitemapUrls = new Set();
 const sitemapFiles = new Map();
 for (const name of sitemapNames) {
