@@ -71,13 +71,21 @@ function getAttribute(html, name) {
 function urlFromHtmlFile(filename) {
   const relative = path.relative(outputDirectory, filename).replace(/\\/g, "/");
   if (relative === "index.html") return "/";
-  return `/${relative.replace(/\.html$/, "")}/`;
+  const route = relative.replace(/(?:\/index)?\.html$/, "").replace(/^\/+|\/+$/g, "");
+  return route ? `/${route}/` : "/";
+}
+
+function normalizeRoute(url) {
+  const pathname = decodeURIComponent(new URL(url, "https://solvevare.com").pathname);
+  const route = pathname.replace(/^\/+|\/+$/g, "");
+  return route ? `/${route}/` : "/";
 }
 
 function routeFile(url) {
-  const pathname = decodeURIComponent(new URL(url, "https://solvevare.com").pathname);
-  const route = pathname.replace(/^\/+|\/+$/g, "") || "index";
-  return path.join(outputDirectory, `${route}.html`);
+  const route = normalizeRoute(url).replace(/^\/+|\/+$/g, "") || "index";
+  const flatFile = path.join(outputDirectory, `${route}.html`);
+  const indexFile = path.join(outputDirectory, route, "index.html");
+  return fs.existsSync(flatFile) || !fs.existsSync(indexFile) ? flatFile : indexFile;
 }
 
 function normalizeText(value) {
@@ -130,6 +138,22 @@ if (!fs.existsSync(path.join(buildDirectory, "prerender-manifest.json")) || !fs.
   console.error("Next.js production output is missing. Run npm run build first.");
   process.exit(1);
 }
+
+const prerenderManifest = JSON.parse(
+  fs.readFileSync(path.join(buildDirectory, "prerender-manifest.json"), "utf8"),
+);
+const prerenderedRoutes = new Set(
+  Object.entries(prerenderManifest.routes)
+    .filter(([route, details]) =>
+      !route.startsWith("/_") &&
+      route !== "/404" &&
+      details.routeType === "page" &&
+      details.response === "complete" &&
+      details.compute === "static" &&
+      details.htmlSize > 0,
+    )
+    .map(([route]) => normalizeRoute(route)),
+);
 
 const { serviceCatalog } = loadTypeScript("src/content/services/catalog.ts");
 const { locationStates } = loadTypeScript("src/content/locations/locations.ts");
@@ -279,7 +303,9 @@ for (const filename of htmlFiles) {
 }
 
 for (const expected of expectedRoutes) {
-  if (!routeByUrl.has(expected)) errors.push(`Expected static route is missing: ${expected}`);
+  if (!prerenderedRoutes.has(normalizeRoute(expected))) {
+    errors.push(`Expected static route is missing: ${expected}`);
+  }
 }
 for (const actual of routeByUrl.keys()) {
   if (!expectedRoutes.has(actual)) errors.push(`Unexpected static HTML route: ${actual}`);
