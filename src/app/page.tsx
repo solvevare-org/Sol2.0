@@ -143,7 +143,7 @@ export default function Home() {
           </div>
 
           <div className="home-service-picker-other">
-            <p>Don’t see what you need?</p>
+            
             <HomepageActions variant="somethingElse" />
           </div>
         </div>

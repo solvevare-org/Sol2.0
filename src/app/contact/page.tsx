@@ -42,7 +42,7 @@ export default function ContactPage() {
             <p className="mt-8 text-sm text-[#6e6e73]">Email</p>
             <a className="mt-2 block text-xl font-medium" href="mailto:info@solvevare.com">info@solvevare.com</a>
             <a className="secondary-button mt-8 w-full" href="https://calendly.com/solvevare">
-              Book a 20-minute call
+              Book a 15-minute call
             </a>
           </aside>
         </div>

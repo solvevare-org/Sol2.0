@@ -407,7 +407,10 @@ export function getIndustryHubCardDescription(
   service: ServiceCatalogItem,
   industry: IndustryRegistryItem,
 ): string {
-  return `${service.name}: ${industry.feature.benefit}`;
+  const activity = servicePageDescriptions[service.slug];
+  if (!activity) return `${service.name} for ${industry.name}: ${industry.feature.benefit}`;
+
+  return `${industry.name} ${service.name}: ${activity} around ${industry.keyDetails}; ${industry.workflow}.`;
 }
 
 export function getIndustryHubMetadata(industry: IndustryRegistryItem) {

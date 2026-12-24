@@ -27,7 +27,7 @@ export function HomepageActions({ variant = "hero" }: { variant?: "hero" | "some
         Talk to us
       </button>
       <a className="secondary-button" href="https://calendly.com/solvevare">
-        Book a 20-minute call
+        Book a 15-minute call
       </a>
     </div>
   );

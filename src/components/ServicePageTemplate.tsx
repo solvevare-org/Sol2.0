@@ -96,7 +96,7 @@ export function ServicePageTemplate({ service, industry, locationState, location
                   Discuss this service
                 </InquiryButton>
                 <a className="secondary-button" href="https://calendly.com/solvevare">
-                  Book a 20-minute call
+                  Book a 15-minute call
                 </a>
               </div>
             </div>
@@ -273,7 +273,7 @@ export function ServicePageTemplate({ service, industry, locationState, location
               Discuss this service
             </InquiryButton>
             <a className="secondary-button" href="https://calendly.com/solvevare">
-              Book a 20-minute call
+              Book a 15-minute call
             </a>
           </div>
         </div>

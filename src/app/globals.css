@@ -191,6 +191,10 @@ html {
   scroll-padding-bottom: calc(108px + env(safe-area-inset-bottom, 0px));
 }
 
+main {
+  padding-bottom: calc(82px + env(safe-area-inset-bottom, 0px));
+}
+
 .solvevare-chat-bar {
   bottom: var(--chat-keyboard-inset, 0px);
   padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px));
@@ -206,9 +210,12 @@ html {
 }
 
 .solvevare-chat-launch {
-  background: #fff;
-  border-color: rgba(17, 17, 17, 0.18);
-  transition: box-shadow 450ms ease, border-color 450ms ease;
+  background: rgba(255, 255, 255, 0.78);
+  border-color: rgba(255, 255, 255, 0.76);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.82);
+  backdrop-filter: blur(18px) saturate(1.25);
+  -webkit-backdrop-filter: blur(18px) saturate(1.25);
+  transition: box-shadow 450ms ease, border-color 450ms ease, background 450ms ease;
 }
 
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
@@ -659,8 +666,10 @@ a {
 }
 
 .home-service-choice-button {
+  display: inline-flex;
   min-width: 0;
   min-height: 42px;
+  align-items: center;
   border: 0;
   background: transparent;
   color: inherit;
@@ -668,16 +677,30 @@ a {
   font-size: 14px;
   font-weight: 500;
   overflow-wrap: anywhere;
+  text-decoration: none;
   cursor: pointer;
 }
 
 .home-service-choice-link {
   display: grid;
   flex: 0 0 36px;
+  width: 36px;
+  height: 34px;
   place-items: center;
-  border-left: 1px solid rgb(255 255 255 / 22%);
-  color: rgb(255 255 255 / 82%);
-  transition: color 200ms ease, background-color 200ms ease;
+  align-self: center;
+  margin-right: 4px;
+  border: 1px solid rgb(255 255 255 / 14%);
+  border-radius: 7px;
+  background: #111;
+  color: #fff;
+  box-shadow: 0 4px 10px rgb(0 0 0 / 28%), 0 1px 3px rgb(0 0 0 / 16%), inset 0 1px 0 rgb(255 255 255 / 8%);
+  cursor: pointer;
+  transition: color 200ms ease, background-color 200ms ease, box-shadow 200ms ease, transform 200ms ease;
+}
+
+.home-service-choice-chat-icon {
+  width: 29px;
+  height: 29px;
 }
 
 @media (hover: hover) {
@@ -693,8 +716,10 @@ a {
   }
 
   .home-service-choice-link:hover {
-    background: rgb(255 255 255 / 12%);
+    background: #111;
     color: #fff;
+    transform: translateY(-1px);
+    box-shadow: 0 7px 16px rgb(0 0 0 / 32%), 0 2px 5px rgb(0 0 0 / 18%), inset 0 1px 0 rgb(255 255 255 / 10%);
   }
 }
 
@@ -708,15 +733,46 @@ a {
   outline-offset: 3px;
 }
 
-.home-service-choice-button:focus-visible,
-.home-service-choice-link:focus-visible {
+.home-service-choice-button:focus-visible {
   outline: 2px solid #fff;
   outline-offset: -3px;
 }
 
+.home-service-choice-link:focus-visible {
+  outline: 2px solid #111;
+  outline-offset: -3px;
+}
+
+.home-hero-copy {
+  padding-bottom: calc(82px + env(safe-area-inset-bottom, 0px));
+}
+
+.primary-button,
+.secondary-button,
+.agentic-nav-cta,
+.home-service-choice {
+  position: relative;
+  z-index: 61;
+}
+
 @media (max-width: 640px), (pointer: coarse) {
+  .home-service-choice {
+    width: 100%;
+  }
+
+  .home-service-choice-button {
+    flex: 1 1 auto;
+  }
+
   .home-service-choice-link {
     flex-basis: 44px;
+    width: 44px;
+    min-height: 44px;
+    height: 40px;
+  }
+
+  .home-service-choice-button {
+    min-height: 44px;
   }
 }
 
@@ -1231,6 +1287,10 @@ a {
 
   .home-service-picker {
     padding: 88px 16px 64px;
+  }
+
+  .home-hero-copy {
+    padding-bottom: 72px;
   }
 
   .home-service-picker-intro h2 {

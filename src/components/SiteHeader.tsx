@@ -44,14 +44,20 @@ export function SiteHeader() {
         </button>
         </div>
         </div>
-        <nav className={`agentic-mobile-menu ${open ? "open" : ""}`} aria-label="Mobile navigation">
+        <nav
+          className={`agentic-mobile-menu ${open ? "open" : ""}`}
+          aria-label="Mobile navigation"
+          aria-hidden={!open}
+          inert={!open}
+        >
         <div className="agentic-mobile-menu-inner">
-          <Link href="/services/" onClick={() => setOpen(false)}>Services</Link>
-          <Link href="/#industries-heading" onClick={() => setOpen(false)}>Industries</Link>
-          <Link href="/#services-heading" onClick={() => setOpen(false)}>Process</Link>
-          <Link href="/contact/" onClick={() => setOpen(false)}>Contact</Link>
+          <Link href="/services/" tabIndex={open ? 0 : -1} onClick={() => setOpen(false)}>Services</Link>
+          <Link href="/#industries-heading" tabIndex={open ? 0 : -1} onClick={() => setOpen(false)}>Industries</Link>
+          <Link href="/#services-heading" tabIndex={open ? 0 : -1} onClick={() => setOpen(false)}>Process</Link>
+          <Link href="/contact/" tabIndex={open ? 0 : -1} onClick={() => setOpen(false)}>Contact</Link>
           <button
             type="button"
+            tabIndex={open ? 0 : -1}
             className="mt-1 min-h-11 rounded-[10px] border border-black/10 bg-white/60 text-left px-3 text-sm"
             onClick={() => {
               setOpen(false);

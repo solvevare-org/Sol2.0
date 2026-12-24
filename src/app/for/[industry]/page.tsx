@@ -88,7 +88,7 @@ export default async function IndustryHub({ params }: { params: Promise<Params> 
                 </Link>
                 <InquiryButton
                   className="industry-card-inquiry"
-                  message={`I’m interested in – ${service.name} for ${industry.name}`}
+                  message={`I’m interested in – ${service.name}`}
                   aria-label={`Ask about ${service.name} for ${industry.name}`}
                   title={`Ask about ${service.name}`}
                 >
