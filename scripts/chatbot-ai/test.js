@@ -1589,6 +1589,54 @@ test("citations must be well-formed and correspond to claims", () => {
   );
 });
 
+test("source URL formatting is normalized only for retrieved canonical URLs", () => {
+  const canonical = retrievalResult.sourceUrl;
+  const absolute = `https://solvevare.com${canonical.replace(/\/$/, "")}`;
+  const response = {
+    answer: retrievalResult.content,
+    claims: [
+      {
+        text: retrievalResult.content,
+        chunkId: retrievalResult.chunkId,
+        sourceUrl: canonical,
+      },
+    ],
+    sourceUrls: [` ${absolute} `],
+    confidence: "high",
+    fallback: "answer",
+  };
+
+  assert.deepEqual(
+    validateGroundedResponse(response, [retrievalResult]).sourceUrls,
+    [canonical],
+  );
+
+  assertGroundingCode(
+    () =>
+      validateGroundedResponse(
+        { ...response, sourceUrls: [canonical, absolute] },
+        [retrievalResult],
+      ),
+    "duplicate_source_urls",
+  );
+  assertGroundingCode(
+    () =>
+      validateGroundedResponse(
+        { ...response, sourceUrls: ["https://other.example" + canonical] },
+        [retrievalResult],
+      ),
+    "invalid_source_urls",
+  );
+  assertGroundingCode(
+    () =>
+      validateGroundedResponse(
+        { ...response, sourceUrls: ["/unretrieved"] },
+        [retrievalResult],
+      ),
+    "unsupported_source_url",
+  );
+});
+
 test("non-factual fallback responses may omit citations", () => {
   const fallback = validateGroundedResponse(
     {

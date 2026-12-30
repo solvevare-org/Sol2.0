@@ -55,6 +55,7 @@ export type GroundingValidationFailureCode =
   | "invalid_answer"
   | "invalid_claims"
   | "invalid_source_urls"
+  | "duplicate_source_urls"
   | "invalid_confidence"
   | "invalid_fallback"
   | "unsupported_source_url"
@@ -166,6 +167,28 @@ export function buildProviderMessages(
   ];
 }
 
+function normalizeSourceUrlFormatting(value: string): string | undefined {
+  const candidate = value.trim();
+  if (!candidate || candidate.includes("?") || candidate.includes("#")) {
+    return undefined;
+  }
+
+  const canonicalOrigin = "https://solvevare.com";
+  const path = candidate.startsWith(canonicalOrigin)
+    ? candidate.slice(canonicalOrigin.length)
+    : candidate;
+  if (!path.startsWith("/") || path.startsWith("//")) {
+    return undefined;
+  }
+
+  const segments = path.split("/");
+  if (segments.some((segment) => segment === "." || segment === "..")) {
+    return undefined;
+  }
+
+  return path.endsWith("/") ? path : `${path}/`;
+}
+
 export function validateGroundedResponse(
   value: unknown,
   retrievedResults: readonly RetrievalResult[],
@@ -201,12 +224,8 @@ export function validateGroundedResponse(
   if (
     !Array.isArray(response.sourceUrls) ||
     response.sourceUrls.length > 5 ||
-    new Set(response.sourceUrls).size !== response.sourceUrls.length ||
     !response.sourceUrls.every(
-      (sourceUrl) =>
-        typeof sourceUrl === "string" &&
-        sourceUrl.startsWith("/") &&
-        sourceUrl.endsWith("/"),
+      (sourceUrl) => typeof sourceUrl === "string",
     )
   ) {
     throw new GroundingValidationError("invalid_source_urls");
@@ -229,8 +248,18 @@ export function validateGroundedResponse(
   const allowedUrls = new Set(
     retrievedResults.map((result) => result.sourceUrl),
   );
+  const normalizedSourceUrls = response.sourceUrls.map((sourceUrl) =>
+    normalizeSourceUrlFormatting(sourceUrl as string),
+  );
+  if (normalizedSourceUrls.some((sourceUrl) => !sourceUrl)) {
+    throw new GroundingValidationError("invalid_source_urls");
+  }
+  const sourceUrls = normalizedSourceUrls as string[];
+  if (new Set(sourceUrls).size !== sourceUrls.length) {
+    throw new GroundingValidationError("duplicate_source_urls");
+  }
   if (
-    response.sourceUrls.some(
+    sourceUrls.some(
       (sourceUrl) => !allowedUrls.has(sourceUrl),
     )
   ) {
@@ -274,7 +303,7 @@ export function validateGroundedResponse(
     claimUrls.add(claim.sourceUrl);
   }
 
-  const citedUrls = new Set(response.sourceUrls);
+  const citedUrls = new Set(sourceUrls);
   if (
     claimUrls.size !== citedUrls.size ||
     [...claimUrls].some((sourceUrl) => !citedUrls.has(sourceUrl))
