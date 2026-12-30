@@ -6,7 +6,9 @@ import { useState } from "react";
 export function SiteHeader() {
   const [open, setOpen] = useState(false);
   const openChat = (message: string) => {
-    window.dispatchEvent(new CustomEvent("solvevare-chat-open", { detail: message }));
+    window.dispatchEvent(new CustomEvent("solvevare-chat-open", {
+      detail: { message, kind: "human" },
+    }));
   };
 
   return (

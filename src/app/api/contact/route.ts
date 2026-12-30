@@ -3,7 +3,14 @@ import {
   releaseContactSubmission,
   reserveContactSubmission,
 } from "@/lib/email/rate-limit";
+import {
+  getClientAddress,
+  hasTrustedOrigin,
+  readJsonRequest,
+} from "@/lib/http/request-security";
 import { contactSubmissionSchema } from "@/lib/validation/contact";
+import { syncGHLLeadWithEmailFallback } from "@/lib/ghl/fallback";
+import { createGHLService } from "@/lib/ghl/runtime";
 
 export const runtime = "nodejs";
 
@@ -19,35 +26,6 @@ function jsonResponse(
   });
 }
 
-function hasTrustedOrigin(request: Request): boolean {
-  if (request.headers.get("sec-fetch-site") === "cross-site") return false;
-  const origin = request.headers.get("origin");
-  if (!origin) return true;
-
-  try {
-    const requestHost = request.headers.get("host")?.split(",")[0].trim();
-    const forwardedProtocol = request.headers.get("x-forwarded-proto")?.split(",")[0].trim();
-    const requestProtocol =
-      forwardedProtocol ?? new URL(request.url).protocol.replace(/:$/, "");
-    const originUrl = new URL(origin);
-    return (
-      Boolean(requestHost) &&
-      originUrl.host.toLowerCase() === requestHost?.toLowerCase() &&
-      originUrl.protocol === `${requestProtocol}:`
-    );
-  } catch {
-    return false;
-  }
-}
-
-function getClientAddress(request: Request): string {
-  const directAddress = request.headers.get("x-real-ip")?.trim();
-  if (directAddress) return directAddress;
-
-  const forwardedAddress = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  return forwardedAddress || "unknown";
-}
-
 export async function POST(request: Request): Promise<Response> {
   if (!hasTrustedOrigin(request)) {
     return jsonResponse(403, {
@@ -57,52 +35,15 @@ export async function POST(request: Request): Promise<Response> {
     });
   }
 
-  if (!/^application\/json(?:\s*;|$)/i.test(request.headers.get("content-type") ?? "")) {
-    return jsonResponse(415, {
+  const requestResult = await readJsonRequest(request, MAX_BODY_BYTES);
+  if (!requestResult.ok) {
+    return jsonResponse(requestResult.status, {
       ok: false,
-      code: "UNSUPPORTED_MEDIA_TYPE",
-      message: "Please submit the form again.",
+      code: requestResult.code,
+      message: requestResult.message,
     });
   }
-
-  const contentLength = Number(request.headers.get("content-length"));
-  if (Number.isFinite(contentLength) && contentLength > MAX_BODY_BYTES) {
-    return jsonResponse(413, {
-      ok: false,
-      code: "PAYLOAD_TOO_LARGE",
-      message: "Some of the submitted information is too long. Please shorten it and try again.",
-    });
-  }
-
-  let rawBody: string;
-  try {
-    rawBody = await request.text();
-  } catch {
-    return jsonResponse(400, {
-      ok: false,
-      code: "INVALID_REQUEST",
-      message: "We could not read your request. Please try again.",
-    });
-  }
-
-  if (Buffer.byteLength(rawBody, "utf8") > MAX_BODY_BYTES) {
-    return jsonResponse(413, {
-      ok: false,
-      code: "PAYLOAD_TOO_LARGE",
-      message: "Some of the submitted information is too long. Please shorten it and try again.",
-    });
-  }
-
-  let payload: unknown;
-  try {
-    payload = JSON.parse(rawBody);
-  } catch {
-    return jsonResponse(400, {
-      ok: false,
-      code: "INVALID_JSON",
-      message: "We could not read your request. Please try again.",
-    });
-  }
+  const payload = requestResult.payload;
 
   const parsed = contactSubmissionSchema.safeParse(payload);
   if (!parsed.success) {
@@ -165,8 +106,47 @@ export async function POST(request: Request): Promise<Response> {
     });
   }
 
+  const ghl = (() => {
+    try {
+      return createGHLService();
+    } catch {
+      return undefined;
+    }
+  })();
   try {
-    await sendContactNotification(submission, smtpConfiguration);
+    await syncGHLLeadWithEmailFallback(
+      ghl ?? {
+        async sync() {
+          return {
+            status: "disabled",
+            reason: "GHL_DISABLED",
+          };
+        },
+      },
+      {
+        idempotencyKey: submission.idempotencyKey,
+        email:
+          /^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(submission.contact)
+            ? submission.contact
+            : undefined,
+        phone:
+          /^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(submission.contact)
+            ? undefined
+            : submission.contact,
+        name: submission.name,
+        businessName: submission.business,
+        interestedService: submission.interestedService,
+        requirements: submission.need,
+        conversationSummary: submission.conversationSummary,
+        leadSource: "Solvevare Website AI Chatbot",
+      },
+      async () => {
+        await sendContactNotification(
+          submission,
+          smtpConfiguration,
+        );
+      },
+    );
   } catch {
     try {
       await releaseContactSubmission(clientAddress, submission.idempotencyKey);

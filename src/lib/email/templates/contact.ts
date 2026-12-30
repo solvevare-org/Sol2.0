@@ -1,6 +1,9 @@
 export type ContactEmailDetails = {
   need: string;
+  name?: string;
   business: string;
+  interestedService?: string;
+  conversationSummary?: string;
   contact: string;
   submittedAt: Date;
 };
@@ -21,12 +24,26 @@ function escapeHtml(value: string): string {
 export function createContactEmail(details: ContactEmailDetails) {
   const submittedAt = details.submittedAt.toISOString();
   const need = escapeHtml(details.need);
+  const name = details.name ? escapeHtml(details.name) : "";
   const business = escapeHtml(details.business);
+  const interestedService = details.interestedService
+    ? escapeHtml(details.interestedService)
+    : "";
+  const conversationSummary = details.conversationSummary
+    ? escapeHtml(details.conversationSummary)
+    : "";
   const contact = escapeHtml(details.contact);
 
   const rows = [
     ["What they need", need],
+    ...(name ? [["Name", name] as [string, string]] : []),
     ["Business", business],
+    ...(interestedService
+      ? [["Interested service", interestedService] as [string, string]]
+      : []),
+    ...(conversationSummary
+      ? [["Conversation summary", conversationSummary] as [string, string]]
+      : []),
     ["Preferred contact", contact],
     ["Submitted at (UTC)", escapeHtml(submittedAt)],
   ];
@@ -37,7 +54,14 @@ export function createContactEmail(details: ContactEmailDetails) {
       "New website inquiry — Solvevare chat",
       "",
       `What they need:\n${details.need}`,
+      ...(details.name ? [`Name:\n${details.name}`] : []),
       `Business:\n${details.business}`,
+      ...(details.interestedService
+        ? [`Interested service:\n${details.interestedService}`]
+        : []),
+      ...(details.conversationSummary
+        ? [`Conversation summary:\n${details.conversationSummary}`]
+        : []),
       `Preferred contact:\n${details.contact}`,
       `Submitted at (UTC): ${submittedAt}`,
     ].join("\n\n"),

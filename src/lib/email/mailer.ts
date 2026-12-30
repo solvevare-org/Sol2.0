@@ -73,7 +73,10 @@ export async function sendContactNotification(
   });
   const email = createContactEmail({
     need: submission.need,
+    name: submission.name,
     business: submission.business,
+    interestedService: submission.interestedService,
+    conversationSummary: submission.conversationSummary,
     contact: submission.contact,
     submittedAt: new Date(),
   });
