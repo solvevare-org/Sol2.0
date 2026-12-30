@@ -18,6 +18,14 @@ type GeminiInteractionUsage = {
 
 type GeminiInteraction = {
   output_text?: string;
+  status?: string;
+  steps?: Array<{
+    type?: string;
+    content?: Array<{
+      type?: string;
+      text?: string;
+    }>;
+  }>;
   model?: string;
   usage?: GeminiInteractionUsage;
 };
@@ -117,6 +125,32 @@ function toInteractionInput(
     }));
 }
 
+function responseText(interaction: GeminiInteraction): string | undefined {
+  if (typeof interaction.output_text === "string") {
+    return interaction.output_text;
+  }
+
+  if (!Array.isArray(interaction.steps)) return undefined;
+
+  let lastUserInput = -1;
+  for (let index = interaction.steps.length - 1; index >= 0; index -= 1) {
+    if (interaction.steps[index]?.type === "user_input") {
+      lastUserInput = index;
+      break;
+    }
+  }
+
+  const text = interaction.steps
+    .slice(lastUserInput + 1)
+    .filter((step) => step?.type === "model_output")
+    .flatMap((step) => step.content ?? [])
+    .filter((part) => part?.type === "text" && typeof part.text === "string")
+    .map((part) => part.text as string)
+    .join("");
+
+  return text || undefined;
+}
+
 export class GeminiProvider implements AIProvider {
   private readonly model: string;
   private readonly client: GeminiInteractionsClient;
@@ -162,12 +196,13 @@ export class GeminiProvider implements AIProvider {
       throw mapProviderError(error);
     }
 
-    const text = interaction.output_text;
+    const text = responseText(interaction);
     const usage = interaction.usage;
     const promptTokens = usage?.total_input_tokens;
     const completionTokens = usage?.total_output_tokens;
     const totalTokens = usage?.total_tokens;
     if (
+      interaction.status !== "completed" ||
       typeof text !== "string" ||
       text.trim().length === 0 ||
       !usage ||

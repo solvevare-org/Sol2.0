@@ -303,7 +303,7 @@ function createKnowledgeProvider(answer) {
         .map((message) => message.content)
         .join("\n");
       const source = prompt.match(
-        /<retrieved_source_\d+>\n[\s\S]*?CHUNK_ID=([^\r\n]+)[\s\S]*?SOURCE_URL=(\/[^\r\n]+)[\s\S]*?\nCONTENT:\n([\s\S]*?)\n<\/retrieved_source_\d+>/,
+        /<retrieved_source_\d+>\n[\s\S]*?CHUNK_ID=([^\r\n]+)[\s\S]*?SOURCE_URL=(\/[^\r\n]*)[\s\S]*?\nCONTENT:\n([\s\S]*?)\n<\/retrieved_source_\d+>/,
       );
       const chunkId = source?.[1];
       const sourceUrl = source?.[2];
@@ -509,6 +509,52 @@ test("initial service question retrieves from its own wording", async () => {
     response.sources[0].sourceUrl,
     "/ai-agents/appointment-booking/",
   );
+});
+
+test("company identity and overview questions complete the grounded response flow", async () => {
+  for (const question of ["What is Solvevare?", "What does Solvevare do?"]) {
+    const setup = dependencies({
+      retrieve: async (query, options) =>
+        retrieveKnowledge(knowledgeChunks, query, options),
+      provider: createKnowledgeProvider(),
+    });
+    const response = await generateAIResponse(
+      { question, requestId: `company-${question.length}` },
+      setup.dependencies,
+    );
+
+    assert.equal(response.status, "answered", question);
+    assert.equal(response.sources[0].sourceUrl, "/", question);
+    assert.match(response.answer, /Solvevare/, question);
+  }
+});
+
+test("HVAC-specific retrieval remains grounded to the HVAC service page", async () => {
+  const setup = dependencies({
+    retrieve: async (query, options) =>
+      retrieveKnowledge(knowledgeChunks, query, options),
+    provider: createKnowledgeProvider(),
+  });
+  const response = await generateAIResponse(
+    {
+      question: "HVAC AI receptionist",
+      filters: {
+        serviceSlug: "receptionist",
+        serviceGroup: "ai-agents",
+        industrySlug: "hvac",
+        documentType: "industry",
+      },
+      requestId: "hvac-receptionist",
+    },
+    setup.dependencies,
+  );
+
+  assert.equal(response.status, "answered");
+  assert.equal(
+    response.sources[0].sourceUrl,
+    "/ai-agents/receptionist/for/hvac/",
+  );
+  assert.match(response.answer, /HVAC/);
 });
 
 test("explicit service context drops the previous section for a follow-up", async () => {
@@ -1596,6 +1642,7 @@ test("Gemini provider parses usage and request settings", async () => {
         capturedParams = params;
         capturedOptions = options;
         return {
+          status: "completed",
           output_text: JSON.stringify({
             answer: "Grounded",
             sourceUrls: [],
@@ -1709,6 +1756,7 @@ test("Gemini provider maps malformed responses safely", async () => {
     client: {
       async create() {
         return {
+          status: "completed",
           output_text: "",
           usage: {
             total_input_tokens: 10,
@@ -1734,6 +1782,77 @@ test("Gemini provider maps malformed responses safely", async () => {
     (error) =>
       error instanceof AIProviderError &&
       error.kind === "invalid_response",
+  );
+});
+
+test("Gemini provider reads the documented completed interaction steps", async () => {
+  const json = JSON.stringify({
+    answer: "Grounded",
+    claims: [],
+    sourceUrls: [],
+    confidence: "low",
+    fallback: "ask_clarification",
+  });
+  const provider = new GeminiProvider({
+    apiKey: "test-key",
+    model: "gemini-3.1-flash-lite",
+    client: {
+      async create() {
+        return {
+          status: "completed",
+          steps: [
+            { type: "user_input", content: [{ type: "text", text: "Question" }] },
+            { type: "model_output", content: [{ type: "text", text: json }] },
+          ],
+          usage: {
+            total_input_tokens: 10,
+            total_output_tokens: 5,
+            total_tokens: 15,
+          },
+        };
+      },
+    },
+  });
+
+  const response = await provider.generate({
+    messages: [{ role: "user", content: "Question" }],
+    maxOutputTokens: 500,
+    timeoutMs: 100,
+    responseSchema: { name: "test", schema: { type: "object" } },
+  });
+
+  assert.equal(response.text, json);
+});
+
+test("Gemini provider rejects incomplete interactions even when text is present", async () => {
+  const provider = new GeminiProvider({
+    apiKey: "test-key",
+    model: "gemini-3.1-flash-lite",
+    client: {
+      async create() {
+        return {
+          status: "incomplete",
+          output_text: '{"answer":"partial"',
+          usage: {
+            total_input_tokens: 10,
+            total_output_tokens: 5,
+            total_tokens: 15,
+          },
+        };
+      },
+    },
+  });
+
+  await assert.rejects(
+    () =>
+      provider.generate({
+        messages: [{ role: "user", content: "Question" }],
+        maxOutputTokens: 500,
+        timeoutMs: 100,
+        responseSchema: { name: "test", schema: { type: "object" } },
+      }),
+    (error) =>
+      error instanceof AIProviderError && error.kind === "invalid_response",
   );
 });
 
