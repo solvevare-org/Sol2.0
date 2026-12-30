@@ -85,6 +85,42 @@ test("service discovery returns relevant service context", async () => {
   );
 });
 
+test("company overview intent ranks Solvevare overview ahead of offers", async () => {
+  for (const query of [
+    "What services does Solvevare offer?",
+    "What is Solvevare?",
+    "Tell me about Solvevare.",
+    "What does your company do?",
+  ]) {
+    const response = await retrieve(query);
+
+    assert.equal(response.status, "matched", query);
+    assert.equal(
+      response.results[0].documentId,
+      "company:overview",
+      query,
+    );
+    assert.equal(response.results[0].sourceUrl, "/", query);
+    assert.ok(
+      response.results.every((result) => result.type === "company"),
+      query,
+    );
+  }
+});
+
+test("application development intent ranks custom software service", async () => {
+  const response = await retrieve(
+    "What application development services do you offer?",
+  );
+
+  assert.equal(response.status, "matched");
+  assert.equal(
+    response.results[0].sourceUrl,
+    "/software/custom-software/",
+  );
+  assert.equal(response.results[0].serviceGroup, "software");
+});
+
 test("specific service questions rank the canonical service", async () => {
   const response = await retrieve("GoHighLevel setup");
 
@@ -139,6 +175,29 @@ test("follow-up queries use selected service and industry context", async () => 
   assert.equal(response.selectedContext.serviceSlug, "setup");
   assert.equal(response.selectedContext.serviceGroup, "gohighlevel");
   assert.equal(response.selectedContext.industrySlug, "hvac");
+});
+
+test("unscoped GoHighLevel follow-ups only compete with base service chunks", async () => {
+  const response = await retrieve(
+    "What does it include? setup service features",
+    {
+      context: {
+        serviceSlug: "setup",
+        serviceGroup: "gohighlevel",
+        documentType: "service",
+      },
+      filters: {
+        serviceSlug: "setup",
+        serviceGroup: "gohighlevel",
+        documentType: "service",
+      },
+    },
+  );
+
+  assert.equal(response.status, "matched");
+  assert.equal(response.results[0].sourceUrl, "/gohighlevel/setup/");
+  assert.ok(response.results.every((result) => result.type === "service"));
+  assert.ok(response.results.every((result) => !result.industrySlug));
 });
 
 test("filters support service, industry, type, and section", async () => {

@@ -5,6 +5,7 @@ import { AIProviderError } from "@/lib/chatbot/ai/errors";
 import {
   buildProviderMessages,
   containsPromptInjection,
+  GroundingValidationError,
   GROUNDED_RESPONSE_SCHEMA,
   normalizeConversation,
   validateGroundedResponse,
@@ -22,7 +23,10 @@ import type {
 } from "@/lib/chatbot/ai/types";
 import { tokenize } from "@/lib/chatbot/retrieval/keyword";
 import { retrieveKnowledgeFromCorpus } from "@/lib/chatbot/retrieval/corpus";
-import type { RetrievalContext } from "@/lib/chatbot/retrieval/types";
+import type {
+  RetrievalContext,
+  RetrievalFilters,
+} from "@/lib/chatbot/retrieval/types";
 import type {
   RetrievalResponse,
   RetrievalResult,
@@ -39,7 +43,7 @@ const CONTEXT_REFERENCE_PATTERN =
 const CONTINUATION_PATTERN =
   /^\s*(?:and\b|also\b|what about\b|how about\b)/i;
 const SERVICE_SCOPE_FOLLOW_UP_PATTERN =
-  /^\s*what does (?:it|this|that) (?:include|involve|cover)\b/i;
+  /^\s*(?:what does (?:it|this|that) (?:include|involve|cover)\b|can you explain (?:more|that|this)?\b|what features (?:are )?included\b|what (?:is|are) included\b)/i;
 const GENERIC_CONTEXT_TERMS = new Set([
   "business",
   "company",
@@ -80,7 +84,8 @@ function isContextualFollowUp(
   if (conversation.length === 0) return false;
   if (
     CONTEXT_REFERENCE_PATTERN.test(question) ||
-    CONTINUATION_PATTERN.test(question)
+    CONTINUATION_PATTERN.test(question) ||
+    SERVICE_SCOPE_FOLLOW_UP_PATTERN.test(question)
   ) {
     return true;
   }
@@ -105,11 +110,7 @@ function retrievalInput(
 ): {
   query: string;
   context?: RetrievalContext;
-  filters?: {
-    serviceSlug?: string;
-    serviceGroup?: string;
-    industrySlug?: string;
-  };
+  filters?: RetrievalFilters;
 } {
   const normalizedContext = normalizeRetrievalContext(context);
   const followUp = isContextualFollowUp(question, conversation);
@@ -123,7 +124,8 @@ function retrievalInput(
     );
   const needsHistory =
     CONTEXT_REFERENCE_PATTERN.test(question) ||
-    CONTINUATION_PATTERN.test(question);
+    CONTINUATION_PATTERN.test(question) ||
+    SERVICE_SCOPE_FOLLOW_UP_PATTERN.test(question);
 
   if (!needsHistory) {
     return {
@@ -146,8 +148,11 @@ function retrievalInput(
         serviceSlug: retrievalContext.serviceSlug,
         serviceGroup: retrievalContext.serviceGroup,
         ...(retrievalContext.industrySlug
-          ? { industrySlug: retrievalContext.industrySlug }
-          : {}),
+          ? {
+              industrySlug: retrievalContext.industrySlug,
+              documentType: "industry",
+            }
+          : { documentType: "service" }),
       },
     };
   }
@@ -464,7 +469,14 @@ export async function generateAIResponse(
       parsed,
       retrieval.results,
     );
-  } catch {
+  } catch (error) {
+    console.warn("Chatbot grounding validation rejected a response.", {
+      requestId,
+      code:
+        error instanceof GroundingValidationError
+          ? error.code
+          : "unexpected_validator_error",
+    });
     return safeResponse(
       "invalid_response",
       "The AI service returned an unsupported response. Please try again.",

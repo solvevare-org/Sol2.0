@@ -108,11 +108,41 @@ function contextBoost(
   return boost;
 }
 
+function isCompanyOverviewIntent(query: string): boolean {
+  const normalizedQuery = normalizeText(query);
+  const refersToCompany =
+    /\b(?:solvevare|your company|the company)\b/.test(normalizedQuery);
+  const asksForContact =
+    /\b(?:address|contact|email|location|phone|telephone|number)\b/.test(
+      normalizedQuery,
+    );
+  const asksAboutCompany =
+    /\b(?:what is|who is|tell me about|describe|what does|what services? does)\b/.test(
+      normalizedQuery,
+    );
+  return refersToCompany && asksAboutCompany && !asksForContact;
+}
+
+function isApplicationDevelopmentIntent(query: string): boolean {
+  const normalizedQuery = normalizeText(query);
+  return (
+    /\b(?:application|applications|app|apps|software)\b/.test(
+      normalizedQuery,
+    ) &&
+    /\b(?:development|develop|building|build|services?|offer|create)\b/.test(
+      normalizedQuery,
+    )
+  );
+}
+
 function intentBoost(
   chunk: KnowledgeChunk,
   query: string,
 ): number {
   const queryTerms = new Set(tokenize(query));
+  const companyOverviewIntent = isCompanyOverviewIntent(query);
+  const applicationDevelopmentIntent =
+    isApplicationDevelopmentIntent(query);
   const serviceTerms = tokenize(chunk.serviceSlug ?? "");
   const matchedServiceTerms = serviceTerms.filter((term) =>
     queryTerms.has(term),
@@ -132,6 +162,23 @@ function intentBoost(
   const industryService =
     chunk.documentId.startsWith("industry-service:");
 
+  if (
+    companyOverviewIntent &&
+    chunk.type === "company" &&
+    chunk.sectionType === "company-overview"
+  ) {
+    return 0.5;
+  }
+  if (
+    companyOverviewIntent &&
+    chunk.type === "company" &&
+    chunk.sectionType === "company-identity"
+  ) {
+    return 0.24;
+  }
+  if (applicationDevelopmentIntent && chunk.type === "service") {
+    return chunk.serviceSlug === "custom-software" ? 0.4 : -0.25;
+  }
   if (chunk.type === "service" && serviceMatch) return 0.18;
   if (
     industryOverview &&
@@ -177,6 +224,14 @@ function sameServiceTopic(
   right: RankedCandidate,
   query: string,
 ): boolean {
+  if (
+    isCompanyOverviewIntent(query) &&
+    left.chunk.type === "company" &&
+    right.chunk.type === "company"
+  ) {
+    return true;
+  }
+
   const serviceSlug = left.chunk.serviceSlug;
   const queryTerms = new Set(tokenize(query));
   const meaningfulTerms = [...queryTerms].filter(
@@ -184,15 +239,23 @@ function sameServiceTopic(
       term.length >= 5 &&
       !GENERIC_SERVICE_QUERY_TERMS.has(term),
   );
-  return Boolean(
+  const sameServiceDocuments =
     left.chunk.type === "service" &&
-      right.chunk.type === "service" &&
+    right.chunk.type === "service";
+  const sameIndustryServiceDocuments =
+    left.chunk.type === "industry" &&
+    right.chunk.type === "industry" &&
+    left.chunk.industrySlug === right.chunk.industrySlug;
+  return Boolean(
+    (sameServiceDocuments || sameIndustryServiceDocuments) &&
       left.chunk.serviceGroup &&
       left.chunk.serviceGroup === right.chunk.serviceGroup &&
       serviceSlug &&
       serviceSlug === right.chunk.serviceSlug &&
-      meaningfulTerms.length >= 2 &&
-      tokenize(serviceSlug).every((term) => queryTerms.has(term)),
+      ((meaningfulTerms.length >= 2 &&
+        tokenize(serviceSlug).every((term) => queryTerms.has(term))) ||
+        (isApplicationDevelopmentIntent(query) &&
+          left.chunk.serviceGroup === "software")),
   );
 }
 
@@ -346,7 +409,10 @@ export async function retrieveKnowledge(
   const filteredChunks = chunks.filter((chunk) =>
     matchesFilters(chunk, options),
   );
-  const index = buildKeywordIndex(filteredChunks);
+  const intentFilteredChunks = isCompanyOverviewIntent(normalizedQuery)
+    ? filteredChunks.filter((chunk) => chunk.type === "company")
+    : filteredChunks;
+  const index = buildKeywordIndex(intentFilteredChunks);
   const keywordCandidates = index.documents
     .map((document) => ({
       chunk: document.chunk,
@@ -358,7 +424,7 @@ export async function retrieveKnowledge(
 
   const semanticScores = await mergeSemanticCandidates(
     normalizedQuery,
-    filteredChunks,
+    intentFilteredChunks,
     options,
     semanticRetriever,
   );
