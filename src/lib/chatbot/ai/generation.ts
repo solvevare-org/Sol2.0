@@ -472,6 +472,12 @@ export async function generateAIResponse(
           : error.kind === "rate_limit"
             ? "The AI service is temporarily busy. Please try again shortly."
             : "The AI service is temporarily unavailable. Please try again shortly.";
+      if (general && error.kind === "timeout") {
+        return safeResponse("clarification", isRomanUrdu(question)
+          ? "Jawab tayyar karne mein mushkil ho rahi hai. Aap kaunsa kaam asaan karna chahte hain—customer follow-up, booking, ya website?"
+          : "I'm having trouble generating that explanation right now. Which task would you like to focus on: customer follow-up, bookings, or your website?",
+          {...retrieval,selectedContext:input.context ?? {}}, "low");
+      }
       return safeResponse(
         providerStatus(error),
         answer,
