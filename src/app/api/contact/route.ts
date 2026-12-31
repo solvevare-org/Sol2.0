@@ -18,7 +18,7 @@ const MAX_BODY_BYTES = 16 * 1024;
 
 function jsonResponse(
   status: number,
-  body: { ok: boolean; message: string; code?: string },
+  body: { ok: boolean; message: string; code?: string; acknowledgement?: "accepted" | "failed" | "not_applicable" },
 ): Response {
   return Response.json(body, {
     status,
@@ -113,6 +113,7 @@ export async function POST(request: Request): Promise<Response> {
       return undefined;
     }
   })();
+  let acknowledgement: "accepted" | "failed" | "not_applicable" = "not_applicable";
   try {
     await syncGHLLeadWithEmailFallback(
       ghl ?? {
@@ -141,7 +142,7 @@ export async function POST(request: Request): Promise<Response> {
         leadSource: "Solvevare Website AI Chatbot",
       },
       async () => {
-        await sendContactNotification(
+        acknowledgement = await sendContactNotification(
           submission,
           smtpConfiguration,
         );
@@ -163,6 +164,7 @@ export async function POST(request: Request): Promise<Response> {
 
   return jsonResponse(200, {
     ok: true,
+    acknowledgement,
     message: "Solvevare’s email server accepted your message.",
   });
 }

@@ -9,6 +9,7 @@ export type ChatSource = {
 };
 
 export type ChatMessage = {
+  generalGuidance?: boolean;
   id: number;
   sender: "user" | "solvevare";
   text: string;
@@ -107,19 +108,17 @@ export function buildLeadSubmission(
 export async function submitLead(
   payload: LeadSubmissionPayload,
   fetchImpl: typeof fetch = fetch,
-): Promise<void> {
-  const response = await fetchImpl("/api/contact", {
+): Promise<{acknowledgement?: "accepted" | "failed" | "not_applicable"}> {
+  const response = await fetchImpl("/api/contact/", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(45_000),
   });
 
-  let result: { ok?: boolean; message?: string } | null = null;
+  let result: { ok?: boolean; message?: string; acknowledgement?: "accepted" | "failed" | "not_applicable" } | null = null;
   try {
-    result = (await response.json()) as {
-      ok?: boolean;
-      message?: string;
-    };
+    result = await response.json();
   } catch {
     result = null;
   }
@@ -130,4 +129,5 @@ export async function submitLead(
         "We couldn’t send your message just now. Your details are still here; please try again.",
     );
   }
+  return {acknowledgement:result.acknowledgement};
 }

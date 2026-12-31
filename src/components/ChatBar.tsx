@@ -10,6 +10,7 @@ import {
   type ChatSource,
 } from "@/lib/chatbot/ui/chat-flow";
 import type { RetrievalContext } from "@/lib/chatbot/retrieval/types";
+import { HUMAN_REQUEST, CANCEL_REQUEST, isLeadInterruption } from "@/lib/chatbot/ai/conversation";
 
 type ChatStage = "need" | "name" | "business" | "contact" | "done";
 type ChatKind = "message" | "service" | "human";
@@ -28,6 +29,7 @@ type ChatApiResult = {
   selectedContext?: RetrievalContext;
   handoff?: boolean;
   message?: string;
+  generalGuidance?: boolean;
 };
 
 export function ChatBar() {
@@ -54,6 +56,7 @@ export function ChatBar() {
     interestedService: undefined,
   });
   const submissionKey = useRef<string | null>(null);
+  const busyRef = useRef(false);
   const messageId = useRef(0);
   const dockRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -119,7 +122,7 @@ export function ChatBar() {
 
   const sendLead = async (contact: string) => {
     if (!submissionKey.current) submissionKey.current = crypto.randomUUID();
-    await submitLead(
+    return await submitLead(
       buildLeadSubmission({
         idempotencyKey: submissionKey.current,
         need: leadRef.current.need,
@@ -139,11 +142,12 @@ export function ChatBar() {
       value,
       selectedContext,
     );
-    const response = await fetch("/api/chat", {
+    const response = await fetch("/api/chat/", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(request),
-    });
+      signal: AbortSignal.timeout(25_000),
+    }).catch(() => { throw new Error("The chat is taking longer than expected or the connection was interrupted. Please try again."); });
     let result: ChatApiResult | null = null;
     try {
       result = (await response.json()) as ChatApiResult;
@@ -164,7 +168,8 @@ export function ChatBar() {
     kind: ChatKind = "message",
   ) => {
     const value = text.trim();
-    if (!value || typing || submitting) return;
+    if (!value || busyRef.current || typing || submitting) return;
+    busyRef.current = true;
 
     setMessages((current) => [
       ...current,
@@ -174,12 +179,13 @@ export function ChatBar() {
     setOpen(true);
     setTyping(true);
 
-    const currentStage = stageRef.current;
+    let currentStage = stageRef.current;
     const finish = (
       reply: string,
       stage: ChatStage,
       sources?: ChatSource[],
       handoff?: boolean,
+      generalGuidance?: boolean,
     ) => {
       stageRef.current = stage;
       setStage(stage);
@@ -191,12 +197,47 @@ export function ChatBar() {
           text: reply,
           sources,
           handoff,
+          generalGuidance,
         },
       ]);
       setTyping(false);
+      busyRef.current = false;
     };
 
+    if (CANCEL_REQUEST.test(value)) {
+      leadRef.current = {need:"",name:"",business:""};
+      submissionKey.current = null;
+      setContextualInquiry(false);
+      finish("No problem—I've stopped collecting your details. What would you like to discuss instead?", "need");
+      return;
+    }
+
+    if (kind === "human" || HUMAN_REQUEST.test(value)) {
+      leadRef.current = {need:value,name:"",business:""};
+      submissionKey.current = null;
+      finish("Of course. What’s your name?", "name");
+      return;
+    }
+
+    if (kind === "service") {
+      leadRef.current = {need:value,name:"",business:"",interestedService:value.replace(/^I’m interested in –\s*/i, "")};
+      submissionKey.current = null;
+      currentStage = "need";
+    }
+
+    if (["name", "business", "contact"].includes(currentStage) && isLeadInterruption(value)) {
+      try {
+        const result = await requestChat(value);
+        if (result.selectedContext) setSelectedContext(result.selectedContext);
+        finish(`${result.answer} When you're ready, you can continue with ${currentStage === "name" ? "your name" : currentStage === "business" ? "your business details" : "your email or phone number"}, or type cancel.`, currentStage, result.sources, result.handoff, result.generalGuidance);
+      } catch {
+        finish("I couldn't get an answer just now. You can ask again, continue with your details, or type cancel.",currentStage);
+      }
+      return;
+    }
+
     if (currentStage === "name") {
+      if (value.length > 100) { finish("Please enter a name of up to 100 characters, or type cancel.", "name"); return; }
       leadRef.current.name = value;
       finish(
         "Thanks. What kind of business is it?",
@@ -206,6 +247,7 @@ export function ChatBar() {
     }
 
     if (currentStage === "business") {
+      if (value.length > 300) { finish("Please keep your business details within 300 characters, or type cancel.", "business"); return; }
       leadRef.current.business = value;
       finish(
         "Got it. What’s the best email or phone number for the Solvevare team to reach you?",
@@ -222,7 +264,6 @@ export function ChatBar() {
         digitCount >= 7 &&
         digitCount <= 15;
       if (!isValidEmail && !isValidPhone) {
-        setDraft(value);
         finish(
           "That doesn’t look like an email or a phone number. Could you check it?",
           "contact",
@@ -232,13 +273,16 @@ export function ChatBar() {
 
       setSubmitting(true);
       try {
-        await sendLead(value);
+        const delivery = await sendLead(value);
         finish(
-          "Thanks! Solvevare’s email server accepted your message. A real person from Solvevare reads every chat.",
+          delivery.acknowledgement === "failed"
+            ? "Your enquiry reached the team, but the confirmation email couldn't be sent. Please don't resubmit; the team has your details."
+            : delivery.acknowledgement === "accepted"
+              ? "Thanks! Your enquiry reached the team and the mail server accepted your confirmation email. Please check your inbox or spam folder."
+              : "Thanks! Your enquiry reached the team. A real person from Solvevare reads every chat.",
           "done",
         );
       } catch (error: unknown) {
-        setDraft(value);
         finish(
           error instanceof Error
             ? error.message
@@ -251,24 +295,6 @@ export function ChatBar() {
       return;
     }
 
-    if (kind === "human") {
-      leadRef.current.need = value;
-      finish("Of course. What’s your name?", "name");
-      return;
-    }
-
-    if (kind === "service") {
-      const interestedService =
-        value.replace(/^I’m interested in –\s*/i, "");
-      leadRef.current = {
-        need: value,
-        name: "",
-        business: "",
-        interestedService,
-      };
-      submissionKey.current = null;
-    }
-
     try {
       const result = await requestChat(value);
       if (result.selectedContext) {
@@ -276,11 +302,12 @@ export function ChatBar() {
       }
       finish(
         result.answer ?? "I couldn’t find an approved answer for that.",
-        kind === "service" ? "name" : "need",
+        kind === "service" && result.status === "answered" ? "name" : "need",
         result.sources,
         result.handoff,
+        result.generalGuidance,
       );
-      if (kind === "service") {
+      if (kind === "service" && result.status === "answered") {
         finish("What’s your name?", "name");
       }
     } catch (error: unknown) {
@@ -319,7 +346,7 @@ export function ChatBar() {
   const websiteRef = useRef<HTMLInputElement>(null);
 
   return (
-    <div ref={dockRef}>
+    <div ref={dockRef} className="relative z-[1000] isolate">
       {open && (
         <div className="solvevare-chat-panel fixed inset-x-0 z-[55] flex justify-center px-4 pointer-events-none">
           <section
@@ -381,6 +408,7 @@ export function ChatBar() {
                         <p className="m-0 text-[15.5px] leading-[1.55] text-[#1d1d1f]">
                           {message.text}
                         </p>
+                        {message.generalGuidance && <p className="mt-1 text-xs text-[#86868b]">General guidance · project details need confirmation</p>}
                         {message.sources && message.sources.length > 0 && (
                           <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs">
                             {message.sources.map((source) => (
@@ -467,15 +495,7 @@ export function ChatBar() {
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
             readOnly={typing || submitting}
-            maxLength={
-              inputStage === "name"
-                ? 100
-                : inputStage === "business"
-                  ? 300
-                  : inputStage === "contact"
-                    ? 254
-                    : 2000
-            }
+            maxLength={2000}
             onFocus={() => {
               if (messages.length > 0 && !open) setOpen(true);
             }}

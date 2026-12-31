@@ -599,3 +599,37 @@ test("contact submission failure preserves the original error", async () => {
     /Contact delivery failed/,
   );
 });
+
+test("email leads notify the team and acknowledge the customer; phone leads only notify the team", async () => {
+  const nodemailer = require("nodemailer");
+  const original = nodemailer.createTransport;
+  const sent = [];
+  nodemailer.createTransport = () => ({ async sendMail(mail) { sent.push(mail); return { accepted: [mail.to] }; } });
+  try {
+    const { sendContactNotification } = loadTypeScript("src/lib/email/mailer.ts");
+    const config = { host: "smtp.example.com", port: 587, secure: false, user: "team@example.com", password: "test", from: "team@example.com", recipient: "leads@example.com" };
+    const lead = { need: "Test enquiry", business: "QA", contact: "visitor@example.com" };
+    assert.equal(await sendContactNotification(lead, config), "accepted");
+    assert.equal(sent.length, 2);
+    assert.equal(sent[0].to, config.recipient);
+    assert.equal(sent[0].replyTo, lead.contact);
+    assert.equal(sent[1].to, lead.contact);
+    assert.equal(sent[1].replyTo, config.recipient);
+    assert.match(sent[1].text, /received your enquiry/);
+    sent.length = 0;
+    assert.equal(await sendContactNotification({ ...lead, contact: "+12025550123" }, config), "not_applicable");
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].to, config.recipient);
+    sent.length = 0;
+    nodemailer.createTransport = () => ({ async sendMail(mail) { sent.push(mail); if(sent.length === 2) throw new Error("acknowledgement unavailable"); return {accepted:[mail.to]}; } });
+    assert.equal(await sendContactNotification(lead, config), "failed");
+    assert.equal(sent.length, 2);
+    sent.length = 0;
+    nodemailer.createTransport = () => ({ async sendMail(mail) { sent.push(mail); if(sent.length === 2) { const error = new Error("temporary acknowledgement rejection"); error.responseCode = 450; throw error; } return {accepted:[mail.to]}; } });
+    assert.equal(await sendContactNotification(lead, config), "accepted");
+    assert.equal(sent.length, 3);
+    assert.equal(sent.filter(mail => mail.to === config.recipient).length, 1);
+    nodemailer.createTransport = () => ({ async sendMail() { throw new Error("team notification unavailable"); } });
+    await assert.rejects(() => sendContactNotification(lead, config));
+  } finally { nodemailer.createTransport = original; }
+});

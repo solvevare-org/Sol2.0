@@ -23,6 +23,7 @@ type ChatHandlerDependencies = {
 };
 
 type ChatApiResponseBody = {
+  generalGuidance?: boolean;
   ok: boolean;
   status?: AIResponse["status"];
   answer?: string;
@@ -152,6 +153,7 @@ export async function handleChatRequest(
     ok: true,
     status: response.status,
     answer: response.answer,
+    ...(response.generalGuidance ? {generalGuidance:true}:{}),
     confidence: response.confidence,
     sources: response.sources,
     selectedContext: response.selectedContext,

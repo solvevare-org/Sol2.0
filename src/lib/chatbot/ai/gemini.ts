@@ -173,8 +173,10 @@ export class GeminiProvider implements AIProvider {
       )?.content ?? "";
 
     let interaction: GeminiInteraction;
+    let deadline: ReturnType<typeof setTimeout> | undefined;
+    const timeoutMs = Math.min(request.timeoutMs, 12_000);
     try {
-      interaction = await this.client.create(
+      interaction = await Promise.race([this.client.create(
         {
           model: this.model,
           system_instruction: systemInstruction,
@@ -190,10 +192,15 @@ export class GeminiProvider implements AIProvider {
           },
           automatic_continuation: false,
         },
-        { timeout_ms: request.timeoutMs },
-      );
+        { timeout_ms: timeoutMs },
+      ), new Promise<never>((_, reject) => {
+        deadline = setTimeout(() => reject(new AIProviderError("timeout", "The Gemini provider timed out.", {canReleaseBudget:false})), timeoutMs);
+      })]);
     } catch (error) {
+      if (error instanceof AIProviderError) throw error;
       throw mapProviderError(error);
+    } finally {
+      clearTimeout(deadline);
     }
 
     const text = responseText(interaction);
@@ -224,6 +231,7 @@ export class GeminiProvider implements AIProvider {
       (usage.total_cached_tokens !== undefined &&
         usage.total_cached_tokens > promptTokens)
     ) {
+      console.warn("Gemini response incomplete: " + JSON.stringify({status:interaction.status,hasText:typeof text === "string" && text.trim().length > 0,promptTokens,completionTokens,totalTokens}));
       throw new AIProviderError(
         "invalid_response",
         "The Gemini provider response was incomplete.",

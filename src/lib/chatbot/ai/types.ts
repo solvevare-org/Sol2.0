@@ -105,6 +105,7 @@ export type AIResponseStatus =
   | "invalid_response";
 
 export type AIResponse = {
+  generalGuidance?: boolean;
   status: AIResponseStatus;
   answer: string;
   confidence: "high" | "medium" | "low" | "none";

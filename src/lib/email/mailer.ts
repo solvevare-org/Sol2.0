@@ -57,7 +57,7 @@ export function getSmtpConfiguration(): SmtpConfiguration {
 export async function sendContactNotification(
   submission: ContactSubmission,
   configuration: SmtpConfiguration,
-): Promise<void> {
+): Promise<"accepted" | "failed" | "not_applicable"> {
   const transport = nodemailer.createTransport({
     host: configuration.host,
     port: configuration.port,
@@ -93,4 +93,35 @@ export async function sendContactNotification(
   if (result.accepted.length === 0) {
     throw new Error("SMTP did not accept the notification recipient.");
   }
+
+  // The team notification is already accepted. An acknowledgement failure must
+  // not invite a retry that would send the same lead to the team again.
+  if (replyTo) {
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const acknowledgement = await transport.sendMail({
+        from: configuration.from,
+        to: replyTo,
+        replyTo: configuration.recipient,
+        subject: "We received your enquiry — Solvevare",
+        text: "Thanks for contacting Solvevare. We received your enquiry through our website. Our team will review it and follow up during US business hours.\n\nIf you have anything to add, reply to this email.\n\nSolvevare",
+        html: '<!doctype html><html lang="en"><body style="font-family:Arial,Helvetica,sans-serif;color:#1d1d1f;padding:24px"><h1 style="font-size:22px">Thanks for contacting Solvevare</h1><p>We received your enquiry through our website. Our team will review it and follow up during US business hours.</p><p>If you have anything to add, reply to this email.</p><p>Solvevare</p></body></html>',
+      });
+      if (acknowledgement.accepted.length === 0) {
+        console.error("SMTP did not accept the customer acknowledgement.");
+        return "failed";
+      }
+      return "accepted";
+    } catch (error) {
+      // Retry only an explicit temporary SMTP rejection, never an uncertain
+      // timeout after DATA where the message might already have been accepted.
+      const code = (error as {responseCode?:number})?.responseCode;
+      if (attempt === 0 && code && code >= 400 && code < 500) continue;
+      console.error("Customer acknowledgement delivery failed after the team notification was accepted.");
+      return "failed";
+    }
+    }
+    return "failed";
+  }
+  return "not_applicable";
 }

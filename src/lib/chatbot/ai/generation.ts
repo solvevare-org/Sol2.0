@@ -1,6 +1,7 @@
 import "server-only";
 
 import { randomUUID } from "node:crypto";
+import { socialReply, isGeneralDomainQuestion, generalMessages, GENERAL_RESPONSE_SCHEMA, validateGeneralAnswer, conversationRoute, isRomanUrdu, needsConversationalFallback } from "./conversation";
 import { AIProviderError } from "@/lib/chatbot/ai/errors";
 import {
   buildProviderMessages,
@@ -252,7 +253,7 @@ export async function generateAIResponse(
     input.conversation ?? [],
     dependencies.maxContextMessages ??
       DEFAULT_MAX_CONTEXT_MESSAGES,
-  );
+  ).filter(message => !containsPromptInjection(message.content));
 
   if (!question) {
     return safeResponse(
@@ -270,10 +271,7 @@ export async function generateAIResponse(
   }
 
   if (
-    containsPromptInjection(question) ||
-    conversation.some((message) =>
-      containsPromptInjection(message.content),
-    )
+    containsPromptInjection(question)
   ) {
     return safeResponse(
       "unsupported",
@@ -296,6 +294,31 @@ export async function generateAIResponse(
     conversation,
     input.context,
   );
+  const route = conversationRoute(question, conversation, input.context);
+  if (route.query !== question) retrievalRequest.query = route.query;
+  if (route.filters) {
+    retrievalRequest.filters = route.filters;
+    retrievalRequest.context = undefined;
+  }
+  const social = socialReply(question);
+  if (social) {
+    return safeResponse("answered", social, {
+      query: question, status: "unsupported", confidence: "none", results: [],
+      selectedContext: input.context ?? {}, candidateCount: 0,
+    });
+  }
+  if (isRomanUrdu(question) && /\b(mujhe|chahiye|bana sakte)\b/i.test(question) && (/website/i.test(question) || input.context?.serviceSlug === "website")) {
+    return safeResponse("clarification", /bana sakte/i.test(question)
+      ? "Aapki requirements clear kar lete hain: website mein kaun se pages ya features chahiye? Project team se discuss karne ke liye Talk to us select karein."
+      : "Aapko kis qisam ki website chahiye—business ki maloomat, online store, ya booking ke liye?", {
+        query:question,status:"unsupported",confidence:"none",results:[],candidateCount:0,selectedContext:{serviceSlug:"website",serviceGroup:"software",documentType:"service"},
+      },"low");
+  }
+  if (/\b(cost|price|pricing|quote|kitna)\b/i.test(question) && input.context?.serviceSlug && /\b(it|that|this|kitna)\b/i.test(question)) {
+    return safeResponse("clarification", "A price needs a project-specific quote. What features and integrations do you need? You can also use Talk to us to share the scope with the team.", {
+      query:question,status:"unsupported",confidence:"none",results:[],candidateCount:0,selectedContext:input.context,
+    },"low");
+  }
   const retrieval = await retrieve(retrievalRequest.query, {
     context: retrievalRequest.context,
     filters: input.filters ?? retrievalRequest.filters,
@@ -303,32 +326,62 @@ export async function generateAIResponse(
       dependencies.maxRetrievalChunks ??
       DEFAULT_MAX_RETRIEVAL_CHUNKS,
   });
+  const weakRetrieval = retrieval.status !== "matched" || retrieval.confidence === "none" || retrieval.confidence === "low" || retrieval.results.length === 0;
+  const general = route.general || (weakRetrieval && needsConversationalFallback(question)) || (isGeneralDomainQuestion(question) && (
+    /\b(difference between|what is the difference|how does|explain)\b/i.test(question) ||
+    retrieval.status === "unsupported" || retrieval.status === "ambiguous" ||
+    retrieval.confidence === "none" || retrieval.confidence === "low" || retrieval.results.length === 0
+  ));
+
+  // A narrowly routed overview can be answered directly from its verified
+  // excerpt; no generated company claim or weakened citation rule is needed.
+  if (!general && route.filters && retrieval.results[0] &&
+      retrieval.results[0].confidence !== "low" && retrieval.results[0].score >= 0.18) {
+    const chunk = retrieval.results[0];
+    const body = chunk.content.replace(/^(?:\s*#{1,6}[^\n]*\n)+/, "").split(/\n(?:Example:|Primary keyword:|Meta description:|Website description:|#{1,6}\s)/)[0].trim();
+    const sentences = body.match(/[^.!?]+[.!?]+|[^.!?]+$/g) ?? [body];
+    const excerpt = sentences.slice(0, 2).join("").trim();
+    if (excerpt && excerpt.length <= 900) {
+      try {
+        const verified = validateGroundedResponse({answer:excerpt,claims:[{text:excerpt,chunkId:chunk.chunkId,sourceUrl:chunk.sourceUrl}],sourceUrls:[chunk.sourceUrl],confidence:"high",fallback:"answer"}, retrieval.results);
+        return {
+          status:"answered", answer:verified.answer, confidence:verified.confidence,
+          sources:responseSources(verified.claims,retrieval.results),
+          selectedContext: { ...(chunk.serviceSlug ? {serviceSlug:chunk.serviceSlug,serviceGroup:chunk.serviceGroup}:{}), ...(chunk.industrySlug?{industrySlug:chunk.industrySlug}:{}),documentType:chunk.type,sectionType:chunk.sectionType }, retrieval,
+        };
+      } catch { /* Continue with strict provider validation. */ }
+    }
+  }
+
+  if (isRomanUrdu(question) && /\bwebsite\b/i.test(question) && /\b(mujhe|chahiye)\b/i.test(question)) {
+    return safeResponse("clarification", "Aapko kis qisam ki website chahiye—business ki maloomat, online store, ya booking ke liye?", {...retrieval,selectedContext:{serviceSlug:"website",serviceGroup:"software",documentType:"service"}}, "low");
+  }
 
   if (
-    retrieval.status === "unsupported" ||
+    !general && (retrieval.status === "unsupported" ||
     retrieval.confidence === "none" ||
-    retrieval.results.length === 0
+    retrieval.results.length === 0)
   ) {
     return safeResponse(
       "unsupported",
-      "I could not find approved information for that question. Please ask about a Solvevare service, industry, or company detail.",
+      "I’m not sure what you mean yet. Could you tell me a little more about what you need?",
       retrieval,
     );
   }
 
   if (
-    retrieval.status === "ambiguous" ||
-    retrieval.confidence === "low"
+    !general && (retrieval.status === "ambiguous" ||
+    retrieval.confidence === "low")
   ) {
     return safeResponse(
       "clarification",
-      "I found several possible matches. Could you clarify which Solvevare service or industry you mean?",
-      retrieval,
+      "What would you like help with: setting something up, improving an existing system, or choosing the right service?",
+      {...retrieval,selectedContext: normalizeRetrievalContext(input.context) ?? {}},
       "low",
     );
   }
 
-  const messages = buildProviderMessages(
+  const messages = general ? generalMessages(question, conversation) : buildProviderMessages(
     question,
     conversation,
     retrieval.results,
@@ -392,7 +445,7 @@ export async function generateAIResponse(
     messages,
     maxOutputTokens,
     timeoutMs: dependencies.timeoutMs ?? 15_000,
-    responseSchema: GROUNDED_RESPONSE_SCHEMA,
+    responseSchema: general ? GENERAL_RESPONSE_SCHEMA : GROUNDED_RESPONSE_SCHEMA,
   };
 
   let providerResponse;
@@ -402,6 +455,7 @@ export async function generateAIResponse(
     );
   } catch (error) {
     if (error instanceof AIProviderError) {
+      console.warn("Chatbot provider request failed: " + JSON.stringify({requestId,kind:error.kind,status:error.status}));
       if (error.canReleaseBudget) {
         try {
           await dependencies.budgetStore.release(
@@ -464,6 +518,17 @@ export async function generateAIResponse(
   }
 
   let grounded;
+  if (general) {
+    try {
+      return {
+        ...safeResponse("answered", validateGeneralAnswer(parsed), { ...retrieval, selectedContext: route.followUp ? input.context ?? {} : {} }, "medium"),
+        generalGuidance: true,
+        usage: { ...providerResponse.usage, costUsd },
+      };
+    } catch {
+      return safeResponse("clarification", "Could you describe what you want to improve in your business system?", retrieval, "low");
+    }
+  }
   try {
     grounded = validateGroundedResponse(
       parsed,
@@ -479,7 +544,7 @@ export async function generateAIResponse(
     });
     return safeResponse(
       "invalid_response",
-      "The AI service returned an unsupported response. Please try again.",
+      "I couldn't verify that detail. You can ask another question or use Talk to us to discuss your project with the team.",
       retrieval,
       "none",
     );
@@ -517,7 +582,10 @@ export async function generateAIResponse(
       grounded.claims,
       retrieval.results,
     ),
-    selectedContext: retrieval.selectedContext,
+    selectedContext: (() => {
+      const source = retrieval.results.find(result => result.chunkId === grounded.claims[0]?.chunkId);
+      return source ? { ...(source.serviceSlug ? {serviceSlug:source.serviceSlug, serviceGroup:source.serviceGroup}:{}), ...(source.industrySlug?{industrySlug:source.industrySlug}:{}), documentType:source.type, sectionType:source.sectionType } : retrieval.selectedContext;
+    })(),
     retrieval,
     usage: {
       promptTokens: providerResponse.usage.promptTokens,
