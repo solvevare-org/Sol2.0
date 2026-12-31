@@ -589,7 +589,7 @@ export const servicePageContent: Record<string, ServicePageContent> = {
     faqs: [
       { question: "Can booking work without a calendar integration?", answer: "A live availability check requires a supported calendar or another confirmed source of availability." },
       { question: "Can customers reschedule or cancel?", answer: "Those actions should be included only after the permission rules and resulting notifications are defined." },
-      { question: "Will reminders reduce no-shows?", answer: "No attendance outcome is guaranteed. Reminder scope depends on the available system and approved message rules." },
+      { question: "Will reminders reduce no-shows?", answer: "Reminder channel and timing depend on the available system and approved message rules. No attendance outcome is guaranteed." },
       { question: "Can different staff have different availability?", answer: "That depends on calendar support and how staff, services, and booking rules are represented." },
     ],
     relatedUrls: ["/ai-agents/receptionist/", "/ai-agents/missed-call-text-back/", "/ai-agents/lead-follow-up/"],

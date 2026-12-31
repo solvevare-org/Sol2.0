@@ -1,0 +1,157 @@
+
+> solvevare@0.1.0 prebuild
+> npm run generate:service-visuals && npm run validate:content && npm run audit:service-visuals && npm run chatbot:knowledge:build
+
+
+> solvevare@0.1.0 generate:service-visuals
+> node scripts/generate-service-visuals.js
+
+Generated 42 service-specific SVG illustrations.
+
+> solvevare@0.1.0 validate:content
+> node scripts/validate-content.js
+
+Content validation passed: 42 services, 10 states, 107 service-industry pages.
+
+> solvevare@0.1.0 audit:service-visuals
+> node scripts/audit-service-visuals.js
+
+Service visual and feature icon audit
+URL | Illustration | Service icon | Feature icons | Result
+/gohighlevel/setup/ | /images/services/gohighlevel-setup.svg | settings | 4/4 | PASS
+/gohighlevel/workflows/ | /images/services/gohighlevel-workflows.svg | workflow | 4/4 | PASS
+/gohighlevel/fix/ | /images/services/gohighlevel-fix.svg | wrench | 4/4 | PASS
+/gohighlevel/migration/ | /images/services/gohighlevel-migration.svg | arrowsLeftRight | 4/4 | PASS
+/gohighlevel/a2p-10dlc/ | /images/services/gohighlevel-a2p-10dlc.svg | shieldCheck | 4/4 | PASS
+/gohighlevel/funnels/ | /images/services/gohighlevel-funnels.svg | funnel | 4/4 | PASS
+/gohighlevel/support/ | /images/services/gohighlevel-support.svg | lifeBuoy | 4/4 | PASS
+/gohighlevel/saas-mode/ | /images/services/gohighlevel-saas-mode.svg | layers | 4/4 | PASS
+/ai-agents/receptionist/ | /images/services/ai-agents-receptionist.svg | headset | 6/6 | PASS
+/ai-agents/caller/ | /images/services/ai-agents-caller.svg | phoneOutgoing | 4/4 | PASS
+/ai-agents/chatbot/ | /images/services/ai-agents-chatbot.svg | messagesSquare | 4/4 | PASS
+/ai-agents/sms-whatsapp/ | /images/services/ai-agents-sms-whatsapp.svg | messageSquareText | 4/4 | PASS
+/ai-agents/workflows/ | /images/services/ai-agents-workflows.svg | workflow | 4/4 | PASS
+/ai-agents/lead-follow-up/ | /images/services/ai-agents-lead-follow-up.svg | usersRound | 4/4 | PASS
+/ai-agents/reports/ | /images/services/ai-agents-reports.svg | chartNoAxesCombined | 4/4 | PASS
+/ai-agents/missed-call-text-back/ | /images/services/ai-agents-missed-call-text-back.svg | phoneMissed | 4/4 | PASS
+/ai-agents/appointment-booking/ | /images/services/ai-agents-appointment-booking.svg | calendarCheck | 4/4 | PASS
+/marketing/meta-ads/ | /images/services/marketing-meta-ads.svg | megaphone | 4/4 | PASS
+/marketing/meta-tracking/ | /images/services/marketing-meta-tracking.svg | chartColumnIncreasing | 4/4 | PASS
+/marketing/google-ads/ | /images/services/marketing-google-ads.svg | mousePointerClick | 4/4 | PASS
+/marketing/seo/ | /images/services/marketing-seo.svg | search | 4/4 | PASS
+/marketing/email/ | /images/services/marketing-email.svg | mail | 4/4 | PASS
+/marketing/sms/ | /images/services/marketing-sms.svg | messageSquareText | 4/4 | PASS
+/marketing/reviews/ | /images/services/marketing-reviews.svg | star | 4/4 | PASS
+/marketing/cold-email/ | /images/services/marketing-cold-email.svg | mail | 4/4 | PASS
+/marketing/database-reactivation/ | /images/services/marketing-database-reactivation.svg | database | 4/4 | PASS
+/marketing/google-business-profile/ | /images/services/marketing-google-business-profile.svg | mapPin | 4/4 | PASS
+/software/custom-crm/ | /images/services/software-custom-crm.svg | usersRound | 4/4 | PASS
+/software/custom-software/ | /images/services/software-custom-software.svg | code | 4/4 | PASS
+/software/website/ | /images/services/software-website.svg | monitor | 4/4 | PASS
+/software/online-store/ | /images/services/software-online-store.svg | shoppingCart | 4/4 | PASS
+/software/mobile-app/ | /images/services/software-mobile-app.svg | smartphone | 4/4 | PASS
+/software/integrations/ | /images/services/software-integrations.svg | plug | 4/4 | PASS
+/software/white-label/ | /images/services/software-white-label.svg | layers3 | 4/4 | PASS
+/go-to-market/market-research/ | /images/services/go-to-market-market-research.svg | chartNoAxesCombined | 4/4 | PASS
+/go-to-market/offer-pricing/ | /images/services/go-to-market-offer-pricing.svg | badgeDollarSign | 4/4 | PASS
+/go-to-market/sales-plan/ | /images/services/go-to-market-sales-plan.svg | target | 4/4 | PASS
+/go-to-market/lead-lists/ | /images/services/go-to-market-lead-lists.svg | contactRound | 4/4 | PASS
+/cloud/aws/ | /images/services/cloud-aws.svg | cloud | 4/4 | PASS
+/cloud/hosting/ | /images/services/cloud-hosting.svg | server | 4/4 | PASS
+/cloud/migration/ | /images/services/cloud-migration.svg | arrowsLeftRight | 4/4 | PASS
+/cloud/backups-security/ | /images/services/cloud-backups-security.svg | shield | 4/4 | PASS
+
+Visual audit passed: 42 unique illustrations and complete feature icon mappings.
+
+> solvevare@0.1.0 chatbot:knowledge:build
+> node scripts/chatbot-knowledge/generate.js
+
+Knowledge generated: 164 documents, 2460 chunks.
+
+> solvevare@0.1.0 build
+> next build
+
+▲ Next.js 16.5.1 (Turbopack)
+- Environments: .env.local, .env
+✓ Running next.config.ts took 327ms
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 20.8s
+  Running TypeScript ...
+  Finished TypeScript in 22.9s ...
+  Collecting page data using 3 workers ...
+  Generating static pages using 3 workers (0/691) ...
+  Generating static pages using 3 workers (172/691) 
+  Generating static pages using 3 workers (345/691) 
+  Generating static pages using 3 workers (518/691) 
+✓ Generating static pages using 3 workers (691/691) in 71s
+  Finalizing page optimization ...
+
+Route (app)
+┌ ○ /
+├ ○ /_not-found
+├   /[group]
+│ ├ ● /gohighlevel
+│ ├ ● /ai-agents
+│ ├ ● /marketing
+│ └ ● [+3 more paths]
+├   /[group]/[service]
+│ ├ ● /gohighlevel/setup
+│ ├ ● /gohighlevel/workflows
+│ ├ ● /gohighlevel/fix
+│ └ ● [+39 more paths]
+├   /[group]/[service]/[state]
+│ ├ ● /gohighlevel/a2p-10dlc/texas
+│ ├ ● /ai-agents/receptionist/texas
+│ ├ ● /ai-agents/caller/texas
+│ └ ● [+137 more paths]
+├   /[group]/[service]/[state]/[city]
+│ ├ ● /ai-agents/receptionist/texas/houston
+│ ├ ● /ai-agents/caller/texas/houston
+│ ├ ● /ai-agents/missed-call-text-back/texas/houston
+│ └ ● [+327 more paths]
+├   /[group]/[service]/for/[industry]
+│ ├ ● /ai-agents/receptionist/for/hvac
+│ ├ ● /ai-agents/receptionist/for/plumbing
+│ ├ ● /ai-agents/receptionist/for/roofing
+│ └ ● [+104 more paths]
+├ ƒ /api/chat
+├ ƒ /api/contact
+├ ○ /contact
+├   /for/[industry]
+│ ├ ● /for/hvac
+│ ├ ● /for/plumbing
+│ ├ ● /for/roofing
+│ └ ● [+9 more paths]
+├   /locations/[state]
+│ ├ ● /locations/texas
+│ ├ ● /locations/florida
+│ ├ ● /locations/california
+│ └ ● [+7 more paths]
+├   /locations/[state]/[city]
+│ ├ ● /locations/texas/houston
+│ ├ ● /locations/texas/dallas-fort-worth
+│ ├ ● /locations/texas/san-antonio
+│ └ ● [+27 more paths]
+├ ○ /robots.txt
+├ ○ /services
+├ ○ /sitemap-content.xml
+├ ○ /sitemap-core.xml
+├ ○ /sitemap-industries.xml
+├ ○ /sitemap-locations.xml
+└ ○ /sitemap.xml
+
+
+○  (Static)   prerendered as static content
+●  (SSG)      prerendered as static HTML (uses generateStaticParams)
+ƒ  (Dynamic)  server-rendered on demand
+
+
+> solvevare@0.1.0 postbuild
+> npm run validate:generated
+
+
+> solvevare@0.1.0 validate:generated
+> node scripts/audit-generated-content.js
+
+Generated content audit passed: 680 pages. Report: D:\sufyan\SOL - 2.0\.next\content-audit-report.csv

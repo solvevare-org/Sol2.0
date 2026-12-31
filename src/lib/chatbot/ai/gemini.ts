@@ -161,6 +161,7 @@ export class GeminiProvider implements AIProvider {
       options.client ??
       (new GoogleGenAI({
         apiKey: options.apiKey,
+        httpOptions: { retryOptions: { attempts: 1 } },
       }).interactions as unknown as GeminiInteractionsClient);
   }
 

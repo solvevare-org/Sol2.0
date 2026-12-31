@@ -10,7 +10,7 @@ import {
   type ChatSource,
 } from "@/lib/chatbot/ui/chat-flow";
 import type { RetrievalContext } from "@/lib/chatbot/retrieval/types";
-import { HUMAN_REQUEST, CANCEL_REQUEST, isLeadInterruption } from "@/lib/chatbot/ai/conversation";
+import { HUMAN_REQUEST, CANCEL_REQUEST, isContactPageRequest, isLeadInterruption } from "@/lib/chatbot/ai/conversation";
 
 type ChatStage = "need" | "name" | "business" | "contact" | "done";
 type ChatKind = "message" | "service" | "human";
@@ -136,6 +136,20 @@ export function ChatBar() {
     );
   };
 
+  const resetConversation = () => {
+    if (typing || submitting) return;
+    setMessages([]);
+    setDraft("");
+    setSelectedContext({});
+    setContextualInquiry(false);
+    pendingKindRef.current = null;
+    stageRef.current = "need";
+    setStage("need");
+    leadRef.current = { need: "", name: "", business: "" };
+    submissionKey.current = null;
+    messageId.current = 0;
+  };
+
   const requestChat = async (value: string) => {
     const request = buildChatRequest(
       messages,
@@ -212,7 +226,7 @@ export function ChatBar() {
       return;
     }
 
-    if (kind === "human" || HUMAN_REQUEST.test(value)) {
+    if ((kind === "human" || HUMAN_REQUEST.test(value)) && !isContactPageRequest(value)) {
       leadRef.current = {need:value,name:"",business:""};
       submissionKey.current = null;
       finish("Of course. What’s your name?", "name");
@@ -370,6 +384,15 @@ export function ChatBar() {
               </span>
               <button
                 type="button"
+                onClick={resetConversation}
+                disabled={typing || submitting}
+                aria-label="Reset conversation"
+                className="rounded-full border-0 bg-transparent px-2 py-1 text-xs text-[#515157] disabled:opacity-50"
+              >
+                Reset
+              </button>
+              <button
+                type="button"
                 onClick={() => setOpen(false)}
                 aria-label="Hide conversation"
                 className="grid h-[34px] w-[34px] shrink-0 place-items-center rounded-full border-0 bg-[#f2f2f7] text-[#111111]"
@@ -424,10 +447,10 @@ export function ChatBar() {
                         )}
                         {message.handoff && (
                           <a
-                            href="https://calendly.com/solvevare"
+                            href={message.sources?.find(source => source.sourceUrl === "/contact/")?.sourceUrl ?? "https://calendly.com/solvevare"}
                             className="mt-2 inline-block text-xs font-medium underline underline-offset-4"
                           >
-                            Book a 15-minute call
+                            {message.sources?.some(source => source.sourceUrl === "/contact/") ? "Contact the team" : "Book a 15-minute call"}
                           </a>
                         )}
                       </div>

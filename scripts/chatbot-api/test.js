@@ -517,6 +517,23 @@ test("low-confidence and unsupported generation statuses are returned safely", a
   }
 });
 
+test("explicit human handoff survives an answered response", async () => {
+  const response = await handleChatRequest(
+    createRequest({ requestId, message: "Show me the contact page." }),
+    defaultDependencies({
+      generate: async () => ({
+        ...answeredResponse(),
+        handoff: true,
+      }),
+    }),
+  );
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(body.status, "answered");
+  assert.equal(body.handoff, true);
+  assert.equal(body.sources[0].sourceUrl, "/contact/");
+});
+
 test("provider timeout, errors, and budget exhaustion are returned safely", async () => {
   for (const status of [
     "provider_timeout",

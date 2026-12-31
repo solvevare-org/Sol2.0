@@ -45,3 +45,5 @@ yarn-error.log*
 next-env.d.ts
 /docs/*
 !/docs/page-keyword-map.csv
+.vercel
+.env*

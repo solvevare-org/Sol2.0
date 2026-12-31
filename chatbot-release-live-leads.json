@@ -1,0 +1,18 @@
+[
+  {
+    "type": "QA Production Email",
+    "http": 503,
+    "ms": 1572,
+    "ok": false,
+    "code": "EMAIL_UNAVAILABLE",
+    "message": "We can’t send your message right now. Please try again shortly."
+  },
+  {
+    "type": "QA Production Phone",
+    "http": 503,
+    "ms": 506,
+    "ok": false,
+    "code": "EMAIL_UNAVAILABLE",
+    "message": "We can’t send your message right now. Please try again shortly."
+  }
+]

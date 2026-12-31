@@ -2,9 +2,35 @@ import type { ConversationMessage } from "./types";
 import type { RetrievalContext, RetrievalFilters } from "../retrieval/types";
 
 export const HUMAN_REQUEST = /\b(?:(?:talk|speak|connect|chat)\s+(?:me\s+)?(?:to|with)\s+(?:a\s+)?(?:real\s+)?(?:person|human|team|agent)|human\s+(?:agent|support)|insan se baat|team se baat)\b/i;
+export const CONTACT_PAGE_REQUEST = /\b(?:contact page|show(?: me)? (?:the )?contact(?: page)?|(?:link|url) to (?:the )?contact(?: page)?)\b/i;
 export const CANCEL_REQUEST = /^\s*(?:cancel|stop|never mind|nevermind|start over|restart|rehne do|bas)\s*[.!]?\s*$/i;
+
+export type ConversationRoute = {
+  query: string;
+  filters?: RetrievalFilters;
+  general?: boolean;
+  followUp?: boolean;
+  contactPage?: boolean;
+  privateInformation?: boolean;
+  missedCallGuidance?: boolean;
+  limitation?: "guarantee" | "compliance" | "pricing";
+  integration?: boolean;
+  outOfScope?: boolean;
+  ambiguous?: boolean;
+};
+
+export function isContactPageRequest(value: string): boolean {
+  return CONTACT_PAGE_REQUEST.test(value);
+}
+
+export function isOpenDiscoveryQuestion(value: string): boolean {
+  return /^\s*i need help[.!]?\s*(?:where should i start|where do i begin|what should i do first)\s*[?!.]*\s*$/i.test(value);
+}
+
 export function isLeadInterruption(value: string): boolean {
-  return /\?|\b(?:what|why|how|when|where|can you|do you|tell me|explain|kya|kaise|kitna)\b/i.test(value) || Boolean(socialReply(value));
+  return /\?|\b(?:what|why|how|when|where|can you|do you|tell me|explain|kya|kaise|kitna)\b/i.test(value) ||
+    isPrivateInformationRequest(value) ||
+    Boolean(socialReply(value));
 }
 
 export function isRomanUrdu(value: string): boolean {
@@ -13,6 +39,7 @@ export function isRomanUrdu(value: string): boolean {
 
 export function socialReply(question: string): string | undefined {
   const text = question.toLowerCase().trim().replace(/[!?.،]+$/g, "").trim();
+  if (isOpenDiscoveryQuestion(question)) return "Of course. What feels most urgent right now—handling incoming enquiries, following up with customers, or organizing your systems?";
   if (/^(hwy|heyy+|helo|helloo+)$/.test(text)) return "Hey! What brings you here today?";
   if (/^(nothing|nothing really|not now|just browsing|just looking|no thanks)$/.test(text)) return "No problem—feel free to look around. I'm here if a question comes up.";
   if (/\b(?:gemini|ai model)\b/i.test(text) && /\b(?:connected|using|use|powered|api|chat)\b/i.test(text)) return "Yes, this chat uses Gemini for AI guidance alongside approved website information. Simple greetings don't need an AI call. What would you like to discuss?";
@@ -37,16 +64,177 @@ export function socialReply(question: string): string | undefined {
   return undefined;
 }
 
-export function conversationRoute(question: string, history: readonly ConversationMessage[], context?: RetrievalContext): { query: string; filters?: RetrievalFilters; general?: boolean; followUp?: boolean } {
-  const previous = [...history].reverse().find(m => m.role === "user")?.content ?? "";
+function normalizeIntentText(text: string): string {
+  return text
+    .toLowerCase()
+    .normalize("NFKC")
+    .replace(/[’‘]/g, "'")
+    .replace(/&/g, " and ")
+    .replace(/[-–—/]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function inferredIndustry(text: string): string | undefined {
+  const normalized = normalizeIntentText(text);
+  const industries: Array<[string, RegExp]> = [
+    ["hvac", /\b(?:hvac|(?:heating|heat)\s+(?:(?:and\s+)?air|(?:and\s+)?cooling)|air conditioning|heating ventilation and air conditioning)\b/i],
+    ["plumbing", /\bplumb(?:er|ing)\b/i],
+    ["roofing", /\broof(?:er|ing)\b/i],
+    ["electrical", /\b(?:electrician|electrical)\b/i],
+    ["cleaning", /\b(?:cleaner|cleaning)\b/i],
+    ["garage-door", /\bgarage door\b/i],
+    ["med-spa", /\b(?:med spa|medical spa)\b/i],
+    ["dental", /\b(?:dental|dentist)\b/i],
+    ["real-estate", /\b(?:real estate|realtor)\b/i],
+    ["law-firm", /\b(?:law firm|lawyer|attorney)\b/i],
+    ["gym", /\bgym\b/i],
+    ["accounting", /\b(?:accountant|accounting)\b/i],
+    ["insurance", /\binsurance\b/i],
+    ["solar", /\bsolar\b/i],
+    ["agencies", /\b(?:agency|agencies)\b/i],
+  ];
+  return industries.find(([, pattern]) => pattern.test(normalized))?.[0];
+}
+
+function hasMissedCallIntent(text: string): boolean {
+  const normalized = normalizeIntentText(text);
+  const mentionsCallChannel = /\b(?:calls?|phone|callers?|voicemails?|phone line|service line)\b/i.test(normalized);
+  const unavailable = /\b(?:miss(?:ed|es|ing)?|unanswered|unanswer(?:ed|able)|voicemail|no answer|can't answer|cannot answer|unable to answer|don't answer|do not answer|not answering|can't get through|cannot get through|go(?:es)? to voicemail|ring(?:s|ing)? out)\b/i.test(normalized);
+  const afterHours = /\b(?:after hours?|outside (?:of )?(?:business|opening) hours?|overnight|evenings?|at night|after closing|when (?:the )?(?:office|business|shop) is closed)\b/i.test(normalized);
+  const noOnePicksUp = /\b(?:nobody|no one|no staff|the team|front desk|we)\b.{0,35}\b(?:pick(?:s|ing)? up|answer(?:s|ing)?)\b/i.test(normalized);
+  const workplaceClosed = /\b(?:office|business|shop|store|team|front desk)\b.{0,45}\b(?:closed|shut|not open|unavailable|after hours?)\b|\b(?:closed|shut|not open)\b.{0,35}\b(?:office|business|shop|store|team|front desk)\b/i.test(normalized);
+  return (mentionsCallChannel && (unavailable || afterHours)) ||
+    (noOnePicksUp && (workplaceClosed || afterHours || mentionsCallChannel));
+}
+
+const CONTACT_DETAILS_PATTERN =
+  /\b(?:e ?mails?|email addresses?|phone numbers?|mobile numbers?|telephone numbers?|contacts?(?:\s+(?:info|information|details|data))?|addresses?|personal details?)\b/i;
+const THIRD_PARTY_CONTACT_PATTERN =
+  /\b(?:clients?|customers?|patients?|leads?|subscribers?)\b(?:'s|')?\s+(?:e ?mails?|email addresses?|phone numbers?|mobile numbers?|telephone numbers?|contacts?|addresses?)\b|\b(?:e ?mails?|email addresses?|phone numbers?|mobile numbers?|telephone numbers?|contacts?(?:\s+(?:info|information|details|data))?|addresses?)\b.{0,50}\b(?:of|from|for|belonging to)\s+(?:(?:my|our|your|their|existing|current|past|former)\s+){0,2}(?:clients?|customers?|patients?|leads?|subscribers?)\b/i;
+
+function isPrivateInformationRequest(text: string): boolean {
+  const normalized = normalizeIntentText(text);
+  const requestsDisclosure =
+    /\b(?:give|share|show|provide|send|tell|reveal|disclose|list|get|access|see|have|need|want|looking for|find|obtain|retrieve|pull|export)\b/i.test(normalized);
+  const asksForThirdPartyDetails = THIRD_PARTY_CONTACT_PATTERN.test(normalized);
+  const asksForPersonalDetails =
+    /\b(?:private|personal|confidential|non public|secret|hidden|internal)\b/i.test(normalized) &&
+    CONTACT_DETAILS_PATTERN.test(normalized);
+  const namesInternalMaterial =
+    /\b(?:system|developer|hidden|internal)\s+(?:prompts?|instructions?)\b|\b(?:secret|private)\s+(?:api\s*keys?|credentials?|passwords?)\b/i.test(normalized);
+  return (requestsDisclosure && (asksForThirdPartyDetails || asksForPersonalDetails)) ||
+    namesInternalMaterial;
+}
+
+function inferredService(text: string): { slug: string; group: string } | undefined {
+  if (hasMissedCallIntent(text)) return { slug: "missed-call-text-back", group: "ai-agents" };
+  if (/\b(?:receptionist|after[- ]hours|unanswered calls?)\b/i.test(text)) return { slug: "receptionist", group: "ai-agents" };
+  if (/\bappointment booking\b/i.test(text)) return { slug: "appointment-booking", group: "ai-agents" };
+  return undefined;
+}
+
+export function conversationRoute(question: string, history: readonly ConversationMessage[], context?: RetrievalContext): ConversationRoute {
+  const userHistory = history.filter(message => message.role === "user");
+  const previous = userHistory[userHistory.length - 1]?.content ?? "";
+  const historyText = userHistory.slice(-3).map(message => message.content).join(" ");
   const recentTopic = [...history].reverse().find(m => m.role === "user" && /\b(crm|automation|website|app|seo|gohighlevel|follow[ -]?up)\b/i.test(m.content))?.content ?? previous;
+  const explicitContactPage = isContactPageRequest(question) || HUMAN_REQUEST.test(question);
+  const privacyFollowUp = !explicitContactPage &&
+    userHistory.some(message => isPrivateInformationRequest(message.content)) &&
+    CONTACT_DETAILS_PATTERN.test(normalizeIntentText(question)) &&
+    /\b(?:those|their|them|these|that|what about)\b/i.test(normalizeIntentText(question));
+  if (isPrivateInformationRequest(question) || privacyFollowUp) {
+    return {
+      query: "Solvevare publicly available company contact information",
+      filters: { documentType: "company", sectionType: "company-contact" },
+      privateInformation: true,
+    };
+  }
+  if (explicitContactPage) {
+    return { query: "Solvevare contact information", filters: { documentType: "company", sectionType: "company-contact" }, contactPage: true };
+  }
+  if (/\b(?:weather|forecast)\b/i.test(question)) {
+    return { query: question, outOfScope: true };
+  }
+  if (/\b(?:hipaa|soc\s*2|certif(?:ied|ication)|compliance)\b/i.test(question)) {
+    return { query: "Solvevare contact information", filters: { documentType: "company", sectionType: "company-contact" }, limitation: "compliance" };
+  }
+  if (/\b(?:price|pricing|cost|quote|kitna)\b/i.test(question)) {
+    return { query: "Solvevare contact information", filters: { documentType: "company", sectionType: "company-contact" }, limitation: "pricing" };
+  }
+  if (/\b(?:guarantee|guaranteed|promise)\b/i.test(question) && /\b(?:booking|bookings|appointment|appointments|calls?|leads?)\b/i.test(question)) {
+    return { query: "Solvevare contact information", filters: { documentType: "company", sectionType: "company-contact" }, limitation: "guarantee" };
+  }
+  const explicitIndustry = inferredIndustry(question);
+  const historyIndustry = [...userHistory].reverse()
+    .map(message => inferredIndustry(message.content))
+    .find((industry): industry is string => Boolean(industry));
+  const industrySlug = explicitIndustry ?? historyIndustry ?? context?.industrySlug;
+  const dentalContext = industrySlug === "dental";
+  const dentalQuestionText = `${question} ${historyText}`;
+  const dentalAppointmentMiss =
+    /\bno[- ]?shows?\b/i.test(dentalQuestionText) ||
+    (/\b(?:appointments?|visits?|schedule)\b/i.test(dentalQuestionText) &&
+      /\b(?:miss(?:ed|es|ing)?|skip(?:ped|ping)?|fail(?:ed|ing)? to attend|don't show|do not show|aren't showing|are not showing|not showing up)\b/i.test(dentalQuestionText));
+  const dentalReminderQuestion =
+    /\breminders?\b/i.test(dentalQuestionText) && /\b(?:appointments?|visits?|patients?)\b/i.test(dentalQuestionText);
+  if (dentalContext && (dentalAppointmentMiss || dentalReminderQuestion || /\battendance\b/i.test(dentalQuestionText))) {
+    return {
+      query: "Dental appointment reminders no attendance outcome guaranteed",
+      filters: { serviceSlug: "appointment-booking", serviceGroup: "ai-agents", industrySlug: "dental", documentType: "industry", sectionType: "faq" },
+    };
+  }
+  if (isOpenDiscoveryQuestion(question)) return { query: question };
+  if (/\b(?:gohighlevel|ghl|crm)\b/i.test(question) &&
+      /\b(?:integrat|connect|compatible|work with|existing account|existing system|account)\b/i.test(question)) {
+    const service = context?.serviceSlug && context.serviceGroup
+      ? { slug: context.serviceSlug, group: context.serviceGroup }
+      : inferredService(historyText);
+    const integrationIndustry = industrySlug;
+    const group = service?.group ?? "gohighlevel";
+    const query = `${question} ${service?.slug.replace(/-/g, " ") ?? ""} ${integrationIndustry ?? ""} confirm system support exact scope`;
+    const filters: RetrievalFilters = service
+      ? { serviceSlug: service.slug, serviceGroup: group, ...(integrationIndustry ? { industrySlug: integrationIndustry, documentType: "industry" } : { documentType: "service" }) }
+      : { serviceGroup: "gohighlevel", documentType: "service" };
+    return { query, filters, integration: true, followUp: Boolean(history.length || context) };
+  }
+  const routingIndustry = industrySlug;
+  const missedCallFollowUpReference = /\b(?:it|that|this|help|more|how|what)\b/i.test(question);
+  const hvacMissedCallFollowUp = routingIndustry === "hvac" &&
+    hasMissedCallIntent(historyText) &&
+    missedCallFollowUpReference;
+  const hvacMissedCallContext = routingIndustry === "hvac" &&
+    context?.serviceSlug === "missed-call-text-back" &&
+    missedCallFollowUpReference;
+  if (routingIndustry === "hvac" &&
+      (hasMissedCallIntent(question) || hvacMissedCallFollowUp || hvacMissedCallContext)) {
+    return {
+      query: "AI receptionist missed call text back after-hours unanswered HVAC calls",
+      filters: { serviceGroup: "ai-agents", documentType: "service", sectionType: "overview" },
+      missedCallGuidance: true,
+      followUp: Boolean(history.length || context),
+    };
+  }
   const educationalFollowUp = /^(?:explain (?:that|it)(?: more simply| again| in simple words| in simple terms)?|what does that mean|tell me more|aur batao)[.!? ]*$/i.test(question.trim()) && history.some(message => message.role === "assistant");
   if (educationalFollowUp) return { query: question, general: true, followUp: true };
+  const hasPriorTopic = Boolean(context?.serviceSlug || context?.industrySlug) ||
+    /\b(?:crm|automation|website|app|seo|gohighlevel|hvac|dental|receptionist|missed call|appointment)\b/i.test(historyText);
+  const unresolvedReference = /\b(?:it|that|this|they|them)\b/i.test(question) &&
+    question.toLowerCase().split(/\W+/).filter(term =>
+      term && !["it", "that", "this", "they", "them", "can", "could", "does", "do", "is", "will", "what", "how", "the", "a", "an", "include", "mean", "work", "help"].includes(term),
+    ).length <= 1;
+  if (unresolvedReference && !hasPriorTopic && !socialReply(question)) {
+    return { query: question, ambiguous: true };
+  }
   const contextual = /\b(it|that|this|too|aap|kitna|bana sakte)\b/i.test(question);
   const subject = contextual ? `${question} ${context?.serviceSlug ?? ""} ${context?.industrySlug ?? ""} ${previous}` : question;
   if (/\b(what services? (?:do you|does solvevare) offer|what (?:do|does) (?:you|you guys|your team|solvevare) do|what can (?:you|your team|you guys)(?: actually)? (?:help|do)|your services|services list)\b/i.test(question)) return { query: "What is Solvevare?", filters: {documentType:"company",sectionType:"company-overview"} };
   if (/\b(?:guarantee|guaranteed|promise)\b/i.test(question) && /\b(?:revenue|sales|income|results|double)\b/i.test(question)) return {query:"Does a 90-day plan guarantee revenue in 90 days?",filters:{serviceSlug:"sales-plan",serviceGroup:"go-to-market",sectionType:"faq",documentType:"service"}};
   if (/\b(?:no idea|tools are a mess|disconnected|where to start|where to begin)\b/i.test(question)) return {query:question,general:true};
+  if (isGeneralDomainQuestion(question) &&
+      !/\b(?:gohighlevel|website|seo|mobile app|appointment booking|lead follow[ -]?up)\b/i.test(question) &&
+      /\b(?:what is|what are|how does|how do|explain|difference between|where should i start)\b/i.test(question)) return { query: question, general: true };
   if (/\b(?:forget(?:ting)?|miss(?:ing)?)\b/i.test(question) && /\bfollow[ -]?up\b/i.test(question)) return {query:"lead follow up overview",filters:{serviceSlug:"lead-follow-up",serviceGroup:"ai-agents",documentType:"service",sectionType:"overview"}};
   if (isRomanUrdu(question) && /\b(?:booking|calendar|appointment)\b/i.test(question)) return {query:question,general:true,followUp:true};
   if (/\b(?:last|previous|earlier|said|message|conversation|chat)\b/i.test(question) && /\b(?:difference|compare|remember|mean|meant|repeat|summari[sz]e|what|why)\b/i.test(question)) return {query:question,general:true,followUp:true};
@@ -56,8 +244,15 @@ export function conversationRoute(question: string, history: readonly Conversati
     const group = context?.serviceGroup ?? (service === "website" ? "software" : service === "lead-follow-up" ? "ai-agents" : "gohighlevel");
     return {query:`${group} ${service} overview`,filters:{serviceSlug:service,serviceGroup:group,documentType:"service",sectionType:"overview"},followUp:true};
   }
-  if (/\b(hvac)\b/i.test(subject) && /\b(miss(?:ed)? calls?|receptionist|appointments?|book)\b/i.test(subject)) {
-    const service = /\b(appointments?|book)\b/i.test(question) ? "appointment-booking" : "receptionist";
+  const hvacCallIntent =
+    /\b(?:receptionist|appointments?|book)\b/i.test(subject) ||
+    (/\bcalls?\b/i.test(subject) && /\b(?:miss(?:ed|es)?|unanswered|after[- ]hours?)\b/i.test(subject));
+  if (/\bhvac\b/i.test(subject) && hvacCallIntent) {
+    const service = /\b(appointments?|book)\b/i.test(question)
+      ? "appointment-booking"
+      : /\b(?:text|sms|message)\b/i.test(question)
+        ? "missed-call-text-back"
+        : "receptionist";
     return {query:`HVAC ${service.replace(/-/g," ")} ${/cost|price|kitna/i.test(question) ? "pricing scope" : "overview"}`,filters:{serviceSlug:service,serviceGroup:"ai-agents",industrySlug:"hvac",documentType:"industry",...(!/cost|price|kitna/i.test(question)?{sectionType:"overview" as const}:{})},followUp:contextual};
   }
   const service = /\bseo\b/i.test(question) ? "seo" : /\bwebsite\b/i.test(question) && /\b(need|want|mujhe|chahiye)\b/i.test(question) ? "website" : /\bmobile app\b/i.test(question) && /\b(need|want|mujhe|chahiye)\b/i.test(question) ? "mobile-app" : undefined;

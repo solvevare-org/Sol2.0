@@ -45,6 +45,20 @@ function jsonResponse(
   });
 }
 
+function recordPhase(
+  requestId: string,
+  phase: string,
+  startedAt: number,
+  outcome: string,
+): void {
+  console.info("Chatbot phase", JSON.stringify({
+    requestId,
+    phase,
+    durationMs: Math.max(0, Date.now() - startedAt),
+    outcome,
+  }));
+}
+
 function handoffFor(status: AIResponse["status"]): boolean {
   return status !== "answered" && status !== "clarification";
 }
@@ -93,12 +107,14 @@ export async function handleChatRequest(
   const requestId =
     parsed.data.requestId ?? (dependencies.createRequestId ?? randomUUID)();
   let reservation;
+  const reservationStartedAt = Date.now();
   try {
     reservation = await dependencies.reserveChatRequest(
       getClientAddress(request),
       requestId,
     );
   } catch {
+    recordPhase(requestId, "chat_reservation", reservationStartedAt, "error");
     return jsonResponse(503, {
       ok: false,
       code: "CHAT_UNAVAILABLE",
@@ -106,6 +122,7 @@ export async function handleChatRequest(
         "The chat service is temporarily unavailable. Please try again shortly.",
     });
   }
+  recordPhase(requestId, "chat_reservation", reservationStartedAt, "completed");
 
   if (
     reservation === "duplicate" ||
@@ -133,6 +150,7 @@ export async function handleChatRequest(
   }
 
   let response: AIResponse;
+  const generationStartedAt = Date.now();
   try {
     response = await dependencies.generate({
       question: parsed.data.message,
@@ -141,6 +159,7 @@ export async function handleChatRequest(
       requestId,
     });
   } catch {
+    recordPhase(requestId, "api_generation", generationStartedAt, "error");
     return jsonResponse(503, {
       ok: false,
       code: "CHAT_UNAVAILABLE",
@@ -148,6 +167,7 @@ export async function handleChatRequest(
         "The chat service is temporarily unavailable. Please try again shortly.",
     });
   }
+  recordPhase(requestId, "api_generation", generationStartedAt, response.status);
 
   return jsonResponse(200, {
     ok: true,
@@ -157,6 +177,6 @@ export async function handleChatRequest(
     confidence: response.confidence,
     sources: response.sources,
     selectedContext: response.selectedContext,
-    handoff: handoffFor(response.status),
+    handoff: response.handoff ?? handoffFor(response.status),
   });
 }

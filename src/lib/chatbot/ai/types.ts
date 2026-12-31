@@ -106,6 +106,7 @@ export type AIResponseStatus =
 
 export type AIResponse = {
   generalGuidance?: boolean;
+  handoff?: boolean;
   status: AIResponseStatus;
   answer: string;
   confidence: "high" | "medium" | "low" | "none";

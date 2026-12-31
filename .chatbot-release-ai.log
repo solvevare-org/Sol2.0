@@ -1,0 +1,88 @@
+
+> solvevare@0.1.0 chatbot:ai:test
+> node --test scripts/chatbot-ai/test.js
+
+Chatbot provider request failed: {"requestId":"271cd53a-49b3-4c59-9811-f970bf2291e3","kind":"rate_limit","status":429}
+Chatbot provider request failed: {"requestId":"3a559858-f0d5-4d25-820b-bd535767ac28","kind":"timeout"}
+Gemini response incomplete: {"status":"completed","hasText":false,"promptTokens":10,"completionTokens":5,"totalTokens":15}
+Gemini response incomplete: {"status":"incomplete","hasText":true,"promptTokens":10,"completionTokens":5,"totalTokens":15}
+✔ successful grounded response preserves sources and usage (28.8469ms)
+✔ Gemini-shaped excerpt response answers with its exact source attribution (6.6358ms)
+✔ grounding diagnostics log only a failure code and request ID (7.3918ms)
+✔ conversation context is preserved for follow-up questions (2.6624ms)
+✔ initial service question retrieves from its own wording (444.1779ms)
+✔ company identity and overview questions complete the grounded response flow (7.7458ms)
+✔ HVAC-specific retrieval remains grounded to the HVAC service page (10.9838ms)
+✔ explicit service context drops the previous section for a follow-up (263.1304ms)
+✔ short follow-up retrieves with the previous user question (318.9091ms)
+✔ short follow-up after two booking turns retrieves from the latest turn (362.6351ms)
+✔ three-turn booking follow-up answers service scope from its active context (550.2301ms)
+✔ GoHighLevel setup follow-up phrases stay within base or selected industry content (27.5594ms)
+✔ a contextual follow-up with no retrieved answer stays unsupported (4.476ms)
+✔ switching service topics does not reuse stale retrieval context (2.2855ms)
+✔ explicit topic switch ignores stale context after an include follow-up (252.5175ms)
+✔ missing and invalid context still use safe conversation retrieval (1.6489ms)
+✔ low-confidence retrieval returns a safe fallback (0.7614ms)
+✔ ambiguous retrieval returns clarification without asking the provider (0.7528ms)
+✔ unsupported questions do not call the provider (0.6454ms)
+✔ prompt injection attempts are blocked before retrieval (0.8017ms)
+✔ retrieved prompt-injection text remains explicitly untrusted (0.557ms)
+✔ budget exhaustion safely prevents provider calls (0.8193ms)
+✔ provider rate limits release the budget reservation (6.3473ms)
+✔ provider timeout keeps the reservation for safe accounting (0.9457ms)
+✔ invalid provider output is rejected after usage settlement (0.7731ms)
+✔ provider response cannot cite an unsupported source (1.5925ms)
+✔ supported factual claims must be exact excerpts from cited retrieved chunks (1.1314ms)
+✔ Gemini-style excerpts tolerate punctuation and harmless Markdown (0.6583ms)
+✔ grounding rejects claim text that is only a fragment of a source word (0.5812ms)
+✔ wrong chunk identifiers and chunk URLs fail with sanitized invariants (0.8029ms)
+✔ citation URLs must correspond exactly to cited claims (0.6163ms)
+✔ factual answers cannot omit citations or add unsupported mixed claims (0.9455ms)
+✔ citations must be well-formed and correspond to claims (0.9576ms)
+✔ source URL formatting is normalized only for retrieved canonical URLs (1.7124ms)
+✔ non-factual fallback responses may omit citations (1.0436ms)
+✔ provider response cannot return a retrieved claim containing numeric pricing (0.8635ms)
+✔ Gemini provider parses usage and request settings (2.5949ms)
+▶ Gemini provider maps rate limits safely
+  ✔ Gemini provider reads SDK statusCode errors (2.9514ms)
+✔ Gemini provider maps rate limits safely (3.6494ms)
+✔ Gemini provider maps malformed responses safely (1.14ms)
+✔ Gemini provider reads the documented completed interaction steps (1.0722ms)
+✔ Gemini provider rejects incomplete interactions even when text is present (1.0751ms)
+✔ Gemini provider maps timeout errors safely (0.947ms)
+✔ usage cost and request estimate use Gemini pricing (0.9699ms)
+✔ atomic budget reservations serialize concurrent requests at the limit (63.2518ms)
+✔ budget settlement releases the unused reservation at the exact boundary (4.7576ms)
+✔ budget release and reservation lease expiry return unused capacity (4.2298ms)
+✔ budget settlement records and blocks on usage above its reservation (2.1118ms)
+✔ AI configuration selects Gemini and $15 default budget (0.8379ms)
+✔ AI output configuration has a provider-token upper bound (0.4248ms)
+✔ OPENAI_API_KEY alone does not configure Gemini (0.3922ms)
+✔ chatbot Redis defaults to the existing production keys (0.8553ms)
+✔ chatbot test Redis is development-only and namespaced (0.4346ms)
+✔ chatbot test Redis rejects production and missing test credentials (0.7978ms)
+✔ chatbot test budget uses a separate prefixed monthly key (2.9835ms)
+✔ production budget key remains unchanged when test Redis is disabled (1.0719ms)
+✔ greetings are conversational, source-free and preserve active context without provider cost (1.6561ms)
+✔ general domain fallback uses Gemini with budget accounting and no invented citations (3.4085ms)
+✔ general fallback rejects company promises and does not enable unrelated or company factual requests (1.8499ms)
+✔ natural greetings and acknowledgements do not pollute service context (0.8843ms)
+✔ a rejected injection does not poison a later safe grounded question (0.9324ms)
+✔ short simplification follow-up retains general guidance and does not invent citations (0.7678ms)
+✔ Roman Urdu website discovery preserves website context and responds in Roman Urdu (1.2622ms)
+✔ routed service overview validates actual source excerpts and omits corpus metadata (9.3892ms)
+✔ new lead control intents and questions are distinguished from contact values (1.9434ms)
+✔ visitor transcript handles typo greetings, casual company wording and conversational closure (4.2511ms)
+✔ conversation comparison reaches the provider with the actual user messages (1.2869ms)
+✔ unfamiliar conversational phrasing uses scoped model guidance when retrieval is weak (1.0558ms)
+✔ release routes broad discovery, simple follow-ups and Roman Urdu booking to general guidance (0.4692ms)
+✔ release company and guarantee questions use verified direct excerpts (6.8633ms)
+✔ Gemini enforces a total deadline even if the SDK never resolves (102.9112ms)
+ℹ tests 71
+ℹ suites 0
+ℹ pass 71
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 5343.1094

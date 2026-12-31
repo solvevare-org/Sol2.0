@@ -1,0 +1,135 @@
+[
+  {
+    "message": "hwy",
+    "ok": true,
+    "status": "answered",
+    "answer": "Hey! What brings you here today?",
+    "confidence": "none",
+    "sources": [],
+    "selectedContext": {},
+    "handoff": false
+  },
+  {
+    "message": "hey",
+    "ok": true,
+    "status": "answered",
+    "answer": "Hi! What would you like help with—your website, CRM, automation, or another business system?",
+    "confidence": "none",
+    "sources": [],
+    "selectedContext": {},
+    "handoff": false
+  },
+  {
+    "message": "i dont knoow. what do you guys do?",
+    "ok": true,
+    "status": "answered",
+    "answer": "Solvevare brings GoHighLevel, AI agents, marketing, software, and cloud work into one practical system.",
+    "confidence": "high",
+    "sources": [
+      {
+        "chunkId": "chunk:company:overview:1",
+        "documentId": "company:overview",
+        "sourceUrl": "/",
+        "title": "Overview"
+      }
+    ],
+    "selectedContext": {
+      "documentType": "company",
+      "sectionType": "company-overview"
+    },
+    "handoff": false
+  },
+  {
+    "message": "i dont know. what do you guys do?",
+    "ok": true,
+    "status": "answered",
+    "answer": "Solvevare brings GoHighLevel, AI agents, marketing, software, and cloud work into one practical system.",
+    "confidence": "high",
+    "sources": [
+      {
+        "chunkId": "chunk:company:overview:1",
+        "documentId": "company:overview",
+        "sourceUrl": "/",
+        "title": "Overview"
+      }
+    ],
+    "selectedContext": {
+      "documentType": "company",
+      "sectionType": "company-overview"
+    },
+    "handoff": false
+  },
+  {
+    "message": "what do you do?",
+    "ok": true,
+    "status": "answered",
+    "answer": "Solvevare brings GoHighLevel, AI agents, marketing, software, and cloud work into one practical system.",
+    "confidence": "high",
+    "sources": [
+      {
+        "chunkId": "chunk:company:overview:1",
+        "documentId": "company:overview",
+        "sourceUrl": "/",
+        "title": "Overview"
+      }
+    ],
+    "selectedContext": {
+      "documentType": "company",
+      "sectionType": "company-overview"
+    },
+    "handoff": false
+  },
+  {
+    "message": "what was difference between my last and previous message?",
+    "ok": true,
+    "status": "answered",
+    "answer": "In your last message, you asked what I do. In the previous message, you asked the same question, just phrased slightly differently. Both messages were essentially identical inquiries about my function.",
+    "generalGuidance": true,
+    "confidence": "medium",
+    "sources": [],
+    "selectedContext": {
+      "documentType": "company",
+      "sectionType": "company-overview"
+    },
+    "handoff": false
+  },
+  {
+    "message": "hello",
+    "ok": true,
+    "status": "answered",
+    "answer": "Hi! What would you like help with—your website, CRM, automation, or another business system?",
+    "confidence": "none",
+    "sources": [],
+    "selectedContext": {
+      "documentType": "company",
+      "sectionType": "company-overview"
+    },
+    "handoff": false
+  },
+  {
+    "message": "nothing",
+    "ok": true,
+    "status": "answered",
+    "answer": "No problem—feel free to look around. I'm here if a question comes up.",
+    "confidence": "none",
+    "sources": [],
+    "selectedContext": {
+      "documentType": "company",
+      "sectionType": "company-overview"
+    },
+    "handoff": false
+  },
+  {
+    "message": "do you have gemini api connected in this chat?",
+    "ok": true,
+    "status": "answered",
+    "answer": "Yes, this chat uses Gemini for AI guidance alongside approved website information. Simple greetings don't need an AI call. What would you like to discuss?",
+    "confidence": "none",
+    "sources": [],
+    "selectedContext": {
+      "documentType": "company",
+      "sectionType": "company-overview"
+    },
+    "handoff": false
+  }
+]

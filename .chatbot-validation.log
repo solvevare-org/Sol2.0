@@ -1,0 +1,290 @@
+
+> solvevare@0.1.0 validate
+> npm run lint && npm run validate:content && npm run audit:service-visuals && npm run chatbot:knowledge:test && npm run chatbot:retrieval:test && npm run chatbot:ai:test && npm run chatbot:api:test && npm run chatbot:ghl:test
+
+
+> solvevare@0.1.0 lint
+> eslint
+
+
+D:\sufyan\SOL - 2.0\src\app\[group]\page.tsx
+  122:9  warning  Using `<img>` could result in slower LCP and higher bandwidth. Consider using `<Image />` from `next/image` or a custom image loader to automatically optimize images. This may incur additional usage or cost from your provider. See: https://nextjs.org/docs/messages/no-img-element  @next/next/no-img-element
+
+D:\sufyan\SOL - 2.0\src\app\services\page.tsx
+  72:9  warning  Using `<img>` could result in slower LCP and higher bandwidth. Consider using `<Image />` from `next/image` or a custom image loader to automatically optimize images. This may incur additional usage or cost from your provider. See: https://nextjs.org/docs/messages/no-img-element  @next/next/no-img-element
+
+D:\sufyan\SOL - 2.0\src\components\ServicePageTemplate.tsx
+  104:15  warning  Using `<img>` could result in slower LCP and higher bandwidth. Consider using `<Image />` from `next/image` or a custom image loader to automatically optimize images. This may incur additional usage or cost from your provider. See: https://nextjs.org/docs/messages/no-img-element  @next/next/no-img-element
+  244:9   warning  Using `<img>` could result in slower LCP and higher bandwidth. Consider using `<Image />` from `next/image` or a custom image loader to automatically optimize images. This may incur additional usage or cost from your provider. See: https://nextjs.org/docs/messages/no-img-element  @next/next/no-img-element
+
+✖ 4 problems (0 errors, 4 warnings)
+
+
+> solvevare@0.1.0 validate:content
+> node scripts/validate-content.js
+
+Content validation passed: 42 services, 10 states, 107 service-industry pages.
+
+> solvevare@0.1.0 audit:service-visuals
+> node scripts/audit-service-visuals.js
+
+Service visual and feature icon audit
+URL | Illustration | Service icon | Feature icons | Result
+/gohighlevel/setup/ | /images/services/gohighlevel-setup.svg | settings | 4/4 | PASS
+/gohighlevel/workflows/ | /images/services/gohighlevel-workflows.svg | workflow | 4/4 | PASS
+/gohighlevel/fix/ | /images/services/gohighlevel-fix.svg | wrench | 4/4 | PASS
+/gohighlevel/migration/ | /images/services/gohighlevel-migration.svg | arrowsLeftRight | 4/4 | PASS
+/gohighlevel/a2p-10dlc/ | /images/services/gohighlevel-a2p-10dlc.svg | shieldCheck | 4/4 | PASS
+/gohighlevel/funnels/ | /images/services/gohighlevel-funnels.svg | funnel | 4/4 | PASS
+/gohighlevel/support/ | /images/services/gohighlevel-support.svg | lifeBuoy | 4/4 | PASS
+/gohighlevel/saas-mode/ | /images/services/gohighlevel-saas-mode.svg | layers | 4/4 | PASS
+/ai-agents/receptionist/ | /images/services/ai-agents-receptionist.svg | headset | 6/6 | PASS
+/ai-agents/caller/ | /images/services/ai-agents-caller.svg | phoneOutgoing | 4/4 | PASS
+/ai-agents/chatbot/ | /images/services/ai-agents-chatbot.svg | messagesSquare | 4/4 | PASS
+/ai-agents/sms-whatsapp/ | /images/services/ai-agents-sms-whatsapp.svg | messageSquareText | 4/4 | PASS
+/ai-agents/workflows/ | /images/services/ai-agents-workflows.svg | workflow | 4/4 | PASS
+/ai-agents/lead-follow-up/ | /images/services/ai-agents-lead-follow-up.svg | usersRound | 4/4 | PASS
+/ai-agents/reports/ | /images/services/ai-agents-reports.svg | chartNoAxesCombined | 4/4 | PASS
+/ai-agents/missed-call-text-back/ | /images/services/ai-agents-missed-call-text-back.svg | phoneMissed | 4/4 | PASS
+/ai-agents/appointment-booking/ | /images/services/ai-agents-appointment-booking.svg | calendarCheck | 4/4 | PASS
+/marketing/meta-ads/ | /images/services/marketing-meta-ads.svg | megaphone | 4/4 | PASS
+/marketing/meta-tracking/ | /images/services/marketing-meta-tracking.svg | chartColumnIncreasing | 4/4 | PASS
+/marketing/google-ads/ | /images/services/marketing-google-ads.svg | mousePointerClick | 4/4 | PASS
+/marketing/seo/ | /images/services/marketing-seo.svg | search | 4/4 | PASS
+/marketing/email/ | /images/services/marketing-email.svg | mail | 4/4 | PASS
+/marketing/sms/ | /images/services/marketing-sms.svg | messageSquareText | 4/4 | PASS
+/marketing/reviews/ | /images/services/marketing-reviews.svg | star | 4/4 | PASS
+/marketing/cold-email/ | /images/services/marketing-cold-email.svg | mail | 4/4 | PASS
+/marketing/database-reactivation/ | /images/services/marketing-database-reactivation.svg | database | 4/4 | PASS
+/marketing/google-business-profile/ | /images/services/marketing-google-business-profile.svg | mapPin | 4/4 | PASS
+/software/custom-crm/ | /images/services/software-custom-crm.svg | usersRound | 4/4 | PASS
+/software/custom-software/ | /images/services/software-custom-software.svg | code | 4/4 | PASS
+/software/website/ | /images/services/software-website.svg | monitor | 4/4 | PASS
+/software/online-store/ | /images/services/software-online-store.svg | shoppingCart | 4/4 | PASS
+/software/mobile-app/ | /images/services/software-mobile-app.svg | smartphone | 4/4 | PASS
+/software/integrations/ | /images/services/software-integrations.svg | plug | 4/4 | PASS
+/software/white-label/ | /images/services/software-white-label.svg | layers3 | 4/4 | PASS
+/go-to-market/market-research/ | /images/services/go-to-market-market-research.svg | chartNoAxesCombined | 4/4 | PASS
+/go-to-market/offer-pricing/ | /images/services/go-to-market-offer-pricing.svg | badgeDollarSign | 4/4 | PASS
+/go-to-market/sales-plan/ | /images/services/go-to-market-sales-plan.svg | target | 4/4 | PASS
+/go-to-market/lead-lists/ | /images/services/go-to-market-lead-lists.svg | contactRound | 4/4 | PASS
+/cloud/aws/ | /images/services/cloud-aws.svg | cloud | 4/4 | PASS
+/cloud/hosting/ | /images/services/cloud-hosting.svg | server | 4/4 | PASS
+/cloud/migration/ | /images/services/cloud-migration.svg | arrowsLeftRight | 4/4 | PASS
+/cloud/backups-security/ | /images/services/cloud-backups-security.svg | shield | 4/4 | PASS
+
+Visual audit passed: 42 unique illustrations and complete feature icon mappings.
+
+> solvevare@0.1.0 chatbot:knowledge:test
+> node --test scripts/chatbot-knowledge/test.js
+
+✔ knowledge pipeline generates the expected approved corpus (6092.5053ms)
+✔ service FAQs and canonical URLs are preserved (1189.9907ms)
+✔ repeated generation has equivalent content and a stable hash (1391.4546ms)
+✔ generated corpus does not ingest HTML or unsupported pricing (759.244ms)
+✔ company documents contain only approved extracted source values (490.2584ms)
+✔ intentional cross-document reuse preserves source relationships (408.441ms)
+✔ same-document duplicate content is rejected (3240.3682ms)
+✔ duplicate document IDs are rejected (3822.7844ms)
+✔ duplicate chunk IDs are rejected (3490.3736ms)
+✔ empty document content is rejected (2606.6922ms)
+✔ empty chunk content is rejected (2357.2216ms)
+✔ missing and non-canonical document URLs are rejected (6360.3495ms)
+✔ non-canonical chunk URLs are rejected (2830.4213ms)
+✔ broken document references are rejected (3343.9389ms)
+✔ broken chunk metadata relationships are rejected (2920.8672ms)
+✔ missing required chunk metadata is rejected (2990.8692ms)
+✔ chunk source URLs must match their parent document (4013.4668ms)
+✔ broken chunk relationships are rejected (3812.4764ms)
+✔ missing source files are rejected (4552.0468ms)
+✔ missing chunk source files are rejected (4946.5869ms)
+✔ invalid document types and section types are rejected (10887.4327ms)
+✔ manifest count mismatch is rejected (7607.9445ms)
+✔ manifest hash mismatch is rejected (12059.5698ms)
+✔ malformed JSON and missing generated files fail reading (199.9852ms)
+✔ validate script exits non-zero for malformed generated JSON (6440.8727ms)
+✔ zero overlap preserves the current text behavior (4.7541ms)
+✔ non-zero overlap preserves context and respects maximum size (2.2758ms)
+✔ overlap does not create infinite loops or oversized chunks (0.8342ms)
+✔ invalid overlap configurations are rejected (0.9306ms)
+✔ FAQ chunks use the individual question as their title (1219.6962ms)
+✔ chunk IDs are sorted with numeric sequence ordering (1493.9596ms)
+✔ content fingerprints are stable for normalized whitespace (10.7633ms)
+ℹ tests 32
+ℹ suites 0
+ℹ pass 32
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 103938.5505
+
+> solvevare@0.1.0 chatbot:retrieval:test
+> node --test scripts/chatbot-retrieval/test.js
+
+✔ company questions return the public contact source (374.959ms)
+✔ service discovery returns relevant service context (305.0069ms)
+✔ company overview intent ranks Solvevare overview ahead of offers (27.0214ms)
+✔ application development intent ranks custom software service (410.7177ms)
+✔ specific service questions rank the canonical service (293.2881ms)
+✔ industry questions rank the industry context (298.2938ms)
+✔ service × industry questions rank the contextual source (284.3145ms)
+✔ FAQ questions preserve the individual question title (249.148ms)
+✔ follow-up queries use selected service and industry context (289.7795ms)
+✔ unscoped GoHighLevel follow-ups only compete with base service chunks (7.1044ms)
+✔ filters support service, industry, type, and section (3.6945ms)
+✔ empty, unsupported, and low-confidence queries fail safely (377.5496ms)
+✔ ambiguous queries are marked without losing candidates (213.1772ms)
+✔ a specific service question stays matched across same-service sections (545.6782ms)
+✔ duplicate equivalent results are suppressed with source relationships (415.0738ms)
+✔ source URLs and relevance ranking are deterministic (681.5974ms)
+✔ provider-independent semantic interface can be injected (395.7142ms)
+✔ semantic provider rejects invalid scores (240.9451ms)
+ℹ tests 18
+ℹ suites 0
+ℹ pass 18
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 8917.2219
+
+> solvevare@0.1.0 chatbot:ai:test
+> node --test scripts/chatbot-ai/test.js
+
+✔ successful grounded response preserves sources and usage (22.2457ms)
+✔ Gemini-shaped excerpt response answers with its exact source attribution (4.055ms)
+✔ grounding diagnostics log only a failure code and request ID (3.9286ms)
+✔ conversation context is preserved for follow-up questions (2.7385ms)
+✔ initial service question retrieves from its own wording (397.4451ms)
+✔ company identity and overview questions complete the grounded response flow (11.5543ms)
+✔ HVAC-specific retrieval remains grounded to the HVAC service page (10.5159ms)
+✔ explicit service context drops the previous section for a follow-up (229.5022ms)
+✔ short follow-up retrieves with the previous user question (287.9772ms)
+✔ short follow-up after two booking turns retrieves from the latest turn (198.908ms)
+✔ three-turn booking follow-up answers service scope from its active context (518.0332ms)
+✔ GoHighLevel setup follow-up phrases stay within base or selected industry content (24.0479ms)
+✔ a contextual follow-up with no retrieved answer stays unsupported (1.049ms)
+✔ switching service topics does not reuse stale retrieval context (1.3329ms)
+✔ explicit topic switch ignores stale context after an include follow-up (224.2502ms)
+✔ missing and invalid context still use safe conversation retrieval (1.5787ms)
+✔ low-confidence retrieval returns a safe fallback (0.6281ms)
+✔ ambiguous retrieval returns clarification without asking the provider (0.5719ms)
+✔ unsupported questions do not call the provider (0.5084ms)
+✔ prompt injection attempts are blocked before retrieval (0.462ms)
+✔ retrieved prompt-injection text remains explicitly untrusted (0.5179ms)
+✔ budget exhaustion safely prevents provider calls (2.0281ms)
+✔ provider rate limits release the budget reservation (1.7442ms)
+✔ provider timeout keeps the reservation for safe accounting (1.8859ms)
+✔ invalid provider output is rejected after usage settlement (1.2968ms)
+✔ provider response cannot cite an unsupported source (2.3142ms)
+✔ supported factual claims must be exact excerpts from cited retrieved chunks (1.1508ms)
+✔ Gemini-style excerpts tolerate punctuation and harmless Markdown (0.7649ms)
+✔ grounding rejects claim text that is only a fragment of a source word (0.8842ms)
+✔ wrong chunk identifiers and chunk URLs fail with sanitized invariants (0.9892ms)
+✔ citation URLs must correspond exactly to cited claims (0.6942ms)
+✔ factual answers cannot omit citations or add unsupported mixed claims (1.2055ms)
+✔ citations must be well-formed and correspond to claims (0.8301ms)
+✔ source URL formatting is normalized only for retrieved canonical URLs (0.9398ms)
+✔ non-factual fallback responses may omit citations (0.3012ms)
+✔ provider response cannot return a retrieved claim containing numeric pricing (0.5281ms)
+✔ Gemini provider parses usage and request settings (1.4482ms)
+▶ Gemini provider maps rate limits safely
+  ✔ Gemini provider reads SDK statusCode errors (1.7938ms)
+✔ Gemini provider maps rate limits safely (3.0065ms)
+✔ Gemini provider maps malformed responses safely (0.7255ms)
+✔ Gemini provider reads the documented completed interaction steps (1.2172ms)
+✔ Gemini provider rejects incomplete interactions even when text is present (0.6405ms)
+✔ Gemini provider maps timeout errors safely (0.7017ms)
+✔ usage cost and request estimate use Gemini pricing (0.7586ms)
+✔ atomic budget reservations serialize concurrent requests at the limit (55.9896ms)
+✔ budget settlement releases the unused reservation at the exact boundary (4.0586ms)
+✔ budget release and reservation lease expiry return unused capacity (2.6501ms)
+✔ budget settlement records and blocks on usage above its reservation (2.4723ms)
+✔ AI configuration selects Gemini and $15 default budget (0.8809ms)
+✔ AI output configuration has a provider-token upper bound (0.436ms)
+✔ OPENAI_API_KEY alone does not configure Gemini (0.3223ms)
+✔ chatbot Redis defaults to the existing production keys (0.8637ms)
+✔ chatbot test Redis is development-only and namespaced (0.3441ms)
+✔ chatbot test Redis rejects production and missing test credentials (0.5615ms)
+✔ chatbot test budget uses a separate prefixed monthly key (2.4695ms)
+✔ production budget key remains unchanged when test Redis is disabled (0.9217ms)
+✔ greetings are conversational, source-free and preserve active context without provider cost (0.7756ms)
+✔ general domain fallback uses Gemini with budget accounting and no invented citations (1.4543ms)
+✔ general fallback rejects company promises and does not enable unrelated or company factual requests (1.5151ms)
+✔ natural greetings and acknowledgements do not pollute service context (0.576ms)
+✔ a rejected injection does not poison a later safe grounded question (0.7066ms)
+✔ short simplification follow-up retains general guidance and does not invent citations (0.7965ms)
+✔ Roman Urdu website discovery preserves website context and responds in Roman Urdu (1.6625ms)
+✔ routed service overview validates actual source excerpts and omits corpus metadata (10.899ms)
+✔ new lead control intents and questions are distinguished from contact values (1.2534ms)
+ℹ tests 65
+ℹ suites 0
+ℹ pass 65
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 5037.1615
+
+> solvevare@0.1.0 chatbot:api:test
+> node --test scripts/chatbot-api/test.js
+
+Customer acknowledgement delivery failed after the team notification was accepted.
+✔ bounded JSON reader accepts valid bodies under and at the byte limit (102.7262ms)
+✔ bounded JSON reader rejects streamed oversize with missing or misleading length (3.0084ms)
+✔ bounded JSON reader rejects an oversized declared length and cancels the body (2.7803ms)
+✔ bounded JSON reader preserves malformed JSON and stream failure errors (7.0113ms)
+✔ valid chat request calls generation with bounded context (27.5771ms)
+✔ chat rate-limit requests use isolated test Redis keys in development (10.1845ms)
+✔ chat rate-limit retains production keys when test Redis is disabled (4.2323ms)
+✔ invalid and empty chat messages are rejected (23.4908ms)
+✔ oversized chat requests are rejected (4.6789ms)
+✔ origin validation rejects cross-site requests (3.6721ms)
+✔ chat rate limiting returns 429 (2.8654ms)
+✔ duplicate chat requests return 409 (4.7738ms)
+✔ conversation history is limited to eight messages (2.2387ms)
+✔ chat API rejects conversation history over eight messages (2.118ms)
+✔ chat request context and request ID are preserved (0.4122ms)
+✔ chat API preserves the selected service group for follow-ups (1.7275ms)
+✔ low-confidence and unsupported generation statuses are returned safely (7.1659ms)
+✔ provider timeout, errors, and budget exhaustion are returned safely (9.9376ms)
+✔ unexpected generation errors return a safe 503 (1.6491ms)
+✔ lead capture payload preserves existing contact fields (9.3327ms)
+✔ contact submission failure preserves the original error (13.5343ms)
+✔ email leads notify the team and acknowledge the customer; phone leads only notify the team (461.1472ms)
+ℹ tests 22
+ℹ suites 0
+ℹ pass 22
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2698.2179
+
+> solvevare@0.1.0 chatbot:ghl:test
+> node --test scripts/chatbot-ghl/test.js
+
+✔ new contact creation uses email lookup and creates a contact (8.987ms)
+✔ existing contact update prevents duplicate creation (1.3029ms)
+✔ phone lookup is used when email has no match (1.1396ms)
+✔ missing email and phone is rejected (0.9808ms)
+✔ empty optional fields are omitted (1.1306ms)
+✔ authentication failure is classified safely (1.276ms)
+✔ timeout, rate limit, and server errors are classified (763.7708ms)
+GHL contact sync failed.
+✔ retry after timeout can create after a later successful request (250.8794ms)
+✔ completed idempotency result prevents duplicate creation (0.8509ms)
+✔ disabled GHL service returns a safe disabled result (3.4223ms)
+✔ GHL failure preserves email fallback (1.8442ms)
+✔ GHL configuration defaults to disabled and requires activation values (1.8132ms)
+✔ enabled GHL configuration without token or location fails (1.7593ms)
+✔ enabled GHL configuration without mapping values fails closed (0.915ms)
+ℹ tests 14
+ℹ suites 0
+ℹ pass 14
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2549.3769

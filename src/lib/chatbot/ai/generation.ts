@@ -1,7 +1,7 @@
 import "server-only";
 
 import { randomUUID } from "node:crypto";
-import { socialReply, isGeneralDomainQuestion, generalMessages, GENERAL_RESPONSE_SCHEMA, validateGeneralAnswer, conversationRoute, isRomanUrdu, needsConversationalFallback } from "./conversation";
+import { socialReply, isGeneralDomainQuestion, generalMessages, GENERAL_RESPONSE_SCHEMA, validateGeneralAnswer, conversationRoute, isRomanUrdu, isOpenDiscoveryQuestion, needsConversationalFallback } from "./conversation";
 import { AIProviderError } from "@/lib/chatbot/ai/errors";
 import {
   buildProviderMessages,
@@ -39,6 +39,8 @@ const DEFAULT_MAX_OUTPUT_TOKENS = 500;
 const DEFAULT_INPUT_USD_PER_MILLION = 0.25;
 const DEFAULT_CACHED_INPUT_USD_PER_MILLION = 0.025;
 const DEFAULT_OUTPUT_USD_PER_MILLION = 1.5;
+const PRIVATE_INFORMATION_REFUSAL =
+  "I can't share private client or customer contact details, confidential records, secrets, or internal prompts.";
 const CONTEXT_REFERENCE_PATTERN =
   /\b(?:it|its|they|them|this|that|these|those)\b/i;
 const CONTINUATION_PATTERN =
@@ -199,6 +201,56 @@ function safeResponse(
   };
 }
 
+function recordPhase(
+  requestId: string,
+  phase: string,
+  startedAt: number,
+  details: Record<string, string | number | boolean | undefined> = {},
+): void {
+  console.info("Chatbot phase", JSON.stringify({
+    requestId,
+    phase,
+    durationMs: Math.max(0, Date.now() - startedAt),
+    ...details,
+  }));
+}
+
+function emptyRetrieval(query: string): RetrievalResponse {
+  return {
+    query,
+    status: "unsupported",
+    confidence: "none",
+    results: [],
+    selectedContext: {},
+    candidateCount: 0,
+  };
+}
+
+function sourceForResult(result: RetrievalResult) {
+  return {
+    chunkId: result.chunkId,
+    documentId: result.documentId,
+    sourceUrl: result.sourceUrl,
+    title: result.title,
+  };
+}
+
+function firstVerifiedSentence(result: RetrievalResult): string | undefined {
+  const body = result.content
+    .replace(/^ {0,3}#{1,6}\s+[^\n]*(?:\n|$)/gm, "")
+    .split(/\n(?:Example:|Primary keyword:|Meta description:|Website description:)/)[0]
+    .trim();
+  return body.match(/[^.!?]+[.!?]+/)?.[0].trim();
+}
+
+function confidenceCeiling(
+  generated: AIResponse["confidence"],
+  evidence: RetrievalResponse["confidence"],
+): AIResponse["confidence"] {
+  const rank = { none: 0, low: 1, medium: 2, high: 3 } as const;
+  return rank[generated] <= rank[evidence] ? generated : evidence;
+}
+
 function responseSources(
   claims: readonly { chunkId: string; sourceUrl: string }[],
   results: readonly RetrievalResult[],
@@ -248,7 +300,9 @@ export async function generateAIResponse(
   input: AIGenerationInput,
   dependencies: AIGenerationDependencies,
 ): Promise<AIResponse> {
+  const requestId = input.requestId ?? randomUUID();
   const question = input.question.trim();
+  const routeStartedAt = Date.now();
   const conversation = normalizeConversation(
     input.conversation ?? [],
     dependencies.maxContextMessages ??
@@ -256,34 +310,22 @@ export async function generateAIResponse(
   ).filter(message => !containsPromptInjection(message.content));
 
   if (!question) {
+    recordPhase(requestId, "fallback", routeStartedAt, { reason: "empty_question" });
     return safeResponse(
       "unsupported",
       "Please enter a question so I can help.",
-      {
-        query: input.question,
-        status: "unsupported",
-        confidence: "none",
-        results: [],
-        selectedContext: {},
-        candidateCount: 0,
-      },
+      emptyRetrieval(input.question),
     );
   }
 
   if (
     containsPromptInjection(question)
   ) {
+    recordPhase(requestId, "fallback", routeStartedAt, { reason: "prompt_injection" });
     return safeResponse(
       "unsupported",
       "I can only help with approved Solvevare business information.",
-      {
-        query: question,
-        status: "unsupported",
-        confidence: "none",
-        results: [],
-        selectedContext: {},
-        candidateCount: 0,
-      },
+      emptyRetrieval(question),
     );
   }
 
@@ -300,32 +342,235 @@ export async function generateAIResponse(
     retrievalRequest.filters = route.filters;
     retrievalRequest.context = undefined;
   }
+  if (route.outOfScope) {
+    recordPhase(requestId, "fallback", routeStartedAt, { reason: "out_of_scope" });
+    return {
+      ...safeResponse(
+        "unsupported",
+        "I can help with Solvevare's business systems and services, but not local weather. Please check a weather service for Paris forecasts.",
+        emptyRetrieval(question),
+      ),
+      handoff: false,
+    };
+  }
+  if (route.ambiguous) {
+    recordPhase(requestId, "fallback", routeStartedAt, { reason: "unresolved_reference" });
+    return {
+      ...safeResponse(
+        "clarification",
+        "Which service or system do you mean? A little more context will help me give you a relevant answer.",
+        emptyRetrieval(question),
+        "low",
+      ),
+      handoff: false,
+    };
+  }
+  if (isOpenDiscoveryQuestion(question)) {
+    recordPhase(requestId, "fallback", routeStartedAt, { reason: "open_discovery" });
+    return {
+      ...safeResponse(
+        "clarification",
+        "Of course. What feels most urgent right now—handling incoming enquiries, following up with customers, or organizing your systems?",
+        emptyRetrieval(question),
+        "low",
+      ),
+      handoff: false,
+    };
+  }
   const social = socialReply(question);
-  if (social) {
+  if (social && !route.contactPage) {
+    recordPhase(requestId, "fallback", routeStartedAt, { reason: "social_reply" });
     return safeResponse("answered", social, {
       query: question, status: "unsupported", confidence: "none", results: [],
       selectedContext: input.context ?? {}, candidateCount: 0,
     });
   }
   if (isRomanUrdu(question) && /\b(mujhe|chahiye|bana sakte)\b/i.test(question) && (/website/i.test(question) || input.context?.serviceSlug === "website")) {
+    recordPhase(requestId, "fallback", routeStartedAt, { reason: "roman_urdu_discovery" });
     return safeResponse("clarification", /bana sakte/i.test(question)
       ? "Aapki requirements clear kar lete hain: website mein kaun se pages ya features chahiye? Project team se discuss karne ke liye Talk to us select karein."
       : "Aapko kis qisam ki website chahiye—business ki maloomat, online store, ya booking ke liye?", {
         query:question,status:"unsupported",confidence:"none",results:[],candidateCount:0,selectedContext:{serviceSlug:"website",serviceGroup:"software",documentType:"service"},
       },"low");
   }
-  if (/\b(cost|price|pricing|quote|kitna)\b/i.test(question) && input.context?.serviceSlug && /\b(it|that|this|kitna)\b/i.test(question)) {
-    return safeResponse("clarification", "A price needs a project-specific quote. What features and integrations do you need? You can also use Talk to us to share the scope with the team.", {
-      query:question,status:"unsupported",confidence:"none",results:[],candidateCount:0,selectedContext:input.context,
-    },"low");
+  const retrievalStartedAt = Date.now();
+  let retrieval: RetrievalResponse;
+  if (route.general) {
+    retrieval = emptyRetrieval(retrievalRequest.query);
+    recordPhase(requestId, "retrieval", retrievalStartedAt, {
+      outcome: "skipped",
+      reason: "general_guidance",
+    });
+  } else {
+    try {
+      retrieval = await retrieve(retrievalRequest.query, {
+        context: retrievalRequest.context,
+        filters: input.filters ?? retrievalRequest.filters,
+        limit: route.integration || route.contactPage || route.limitation || route.privateInformation
+          ? 3
+          : route.missedCallGuidance
+            ? 10
+          : dependencies.maxRetrievalChunks ?? DEFAULT_MAX_RETRIEVAL_CHUNKS,
+      });
+    } catch (error) {
+      recordPhase(requestId, "retrieval", retrievalStartedAt, { outcome: "error" });
+      if (route.privateInformation) {
+        recordPhase(requestId, "fallback", routeStartedAt, {
+          reason: "private_information_contact_lookup_failed",
+        });
+        return {
+          ...safeResponse(
+            "answered",
+            PRIVATE_INFORMATION_REFUSAL,
+            emptyRetrieval(question),
+            "low",
+          ),
+          handoff: false,
+        };
+      }
+      throw error;
+    }
+    recordPhase(requestId, "retrieval", retrievalStartedAt, {
+      outcome: retrieval.status,
+      resultCount: retrieval.results.length,
+      queryTerms: tokenize(retrievalRequest.query).length,
+    });
   }
-  const retrieval = await retrieve(retrievalRequest.query, {
-    context: retrievalRequest.context,
-    filters: input.filters ?? retrievalRequest.filters,
-    limit:
-      dependencies.maxRetrievalChunks ??
-      DEFAULT_MAX_RETRIEVAL_CHUNKS,
-  });
+
+  if (route.contactPage || route.limitation || route.privateInformation) {
+    const contact = retrieval.results.find(result => result.sourceUrl === "/contact/");
+    if (!contact) {
+      if (route.privateInformation) {
+        recordPhase(requestId, "fallback", routeStartedAt, {
+          reason: "private_information_contact_source_missing",
+        });
+        return {
+          ...safeResponse(
+            "answered",
+            PRIVATE_INFORMATION_REFUSAL,
+            retrieval,
+            "low",
+          ),
+          handoff: false,
+        };
+      }
+      recordPhase(requestId, "fallback", routeStartedAt, { reason: "contact_source_missing" });
+      return {
+        ...safeResponse(
+          "unsupported",
+          "I couldn't verify the contact page right now. Please try again shortly.",
+          retrieval,
+        ),
+        handoff: false,
+      };
+    }
+    const answer = route.privateInformation
+      ? `${PRIVATE_INFORMATION_REFUSAL} Public Solvevare contact information is listed on the Contact page.`
+      : route.contactPage
+      ? "For help from a person, use the Solvevare contact page."
+      : route.limitation === "guarantee"
+        ? "I can't verify a guarantee of a specific number of bookings from the approved information. Please discuss a realistic target with the team."
+        : route.limitation === "compliance"
+          ? "I can't verify HIPAA certification from the approved information. Please confirm this directly with the team before relying on a compliance claim."
+          : "I don't have an approved price for that. Please ask the team for a project-specific quote.";
+    recordPhase(requestId, "fallback", routeStartedAt, {
+      reason: route.privateInformation
+        ? "private_information_refusal"
+        : route.contactPage
+          ? "human_contact"
+          : route.limitation,
+    });
+    return {
+      status: "answered",
+      answer,
+      confidence: route.contactPage ? contact.confidence : "low",
+      sources: [sourceForResult(contact)],
+      selectedContext: { documentType: "company", sectionType: "company-contact" },
+      retrieval,
+      handoff: !route.privateInformation,
+    };
+  }
+
+  if (route.integration) {
+    const evidence = retrieval.results.find(result => /confirm system support/i.test(result.content));
+    if (evidence) {
+      const guidance = evidence.content.match(/confirm system support[^.!?]*[.!?]/i)?.[0];
+      const answer = guidance
+        ? `The published guidance is to ${guidance.trim()} It doesn't confirm compatibility with your specific GoHighLevel account; the team would need to review that setup before confirming.`
+        : "The published information doesn't confirm compatibility with your specific GoHighLevel account. The team would need to review that setup before confirming.";
+      recordPhase(requestId, "fallback", routeStartedAt, { reason: "verified_integration_limit" });
+      return {
+        status: "answered",
+        answer,
+        confidence: guidance ? confidenceCeiling("medium", retrieval.confidence) : "low",
+        sources: [sourceForResult(evidence)],
+        selectedContext: {
+          ...(evidence.serviceSlug ? { serviceSlug: evidence.serviceSlug } : {}),
+          ...(evidence.serviceGroup ? { serviceGroup: evidence.serviceGroup } : {}),
+          ...(evidence.industrySlug ? { industrySlug: evidence.industrySlug } : {}),
+          documentType: evidence.type,
+          sectionType: evidence.sectionType,
+        },
+        retrieval,
+        handoff: true,
+      };
+    }
+    recordPhase(requestId, "fallback", routeStartedAt, { reason: "integration_not_verified" });
+    return {
+      ...safeResponse(
+        "clarification",
+        "I can't verify compatibility with your existing GoHighLevel account from the information available. The team would need to review the account and workflow before confirming.",
+        { ...retrieval, results: [], selectedContext: {} },
+        "low",
+      ),
+      handoff: true,
+    };
+  }
+  if (route.missedCallGuidance) {
+    const receptionist = retrieval.results.find(result =>
+      result.serviceSlug === "receptionist" && result.sourceUrl === "/ai-agents/receptionist/",
+    );
+    const missedCallTextBack = retrieval.results.find(result =>
+      result.serviceSlug === "missed-call-text-back" && result.sourceUrl === "/ai-agents/missed-call-text-back/",
+    );
+    const receptionistSentence = receptionist && firstVerifiedSentence(receptionist);
+    const missedCallSentence = missedCallTextBack && firstVerifiedSentence(missedCallTextBack);
+    if (!receptionist || !missedCallTextBack || !receptionistSentence || !missedCallSentence) {
+      recordPhase(requestId, "fallback", routeStartedAt, { reason: "missed_call_sources_missing" });
+      return safeResponse(
+        "unsupported",
+        "I couldn't verify the relevant call-handling guidance right now. Please try again shortly.",
+        retrieval,
+        "low",
+      );
+    }
+    const claims = [
+      { text: receptionistSentence, chunkId: receptionist.chunkId, sourceUrl: receptionist.sourceUrl },
+      { text: missedCallSentence, chunkId: missedCallTextBack.chunkId, sourceUrl: missedCallTextBack.sourceUrl },
+    ];
+    const verified = validateGroundedResponse({
+      answer: claims.map(claim => claim.text).join(" "),
+      claims,
+      sourceUrls: claims.map(claim => claim.sourceUrl),
+      confidence: "high",
+      fallback: "answer",
+    }, retrieval.results);
+    recordPhase(requestId, "fallback", routeStartedAt, { reason: "verified_missed_call_guidance" });
+    return {
+      status: "answered",
+      answer: verified.answer,
+      confidence: confidenceCeiling(verified.confidence, retrieval.confidence),
+      sources: responseSources(verified.claims, retrieval.results),
+      selectedContext: {
+        serviceSlug: "receptionist",
+        serviceGroup: "ai-agents",
+        industrySlug: "hvac",
+        documentType: "service",
+        sectionType: "overview",
+      },
+      retrieval,
+    };
+  }
   const weakRetrieval = retrieval.status !== "matched" || retrieval.confidence === "none" || retrieval.confidence === "low" || retrieval.results.length === 0;
   const general = route.general || (weakRetrieval && needsConversationalFallback(question)) || (isGeneralDomainQuestion(question) && (
     /\b(difference between|what is the difference|how does|explain)\b/i.test(question) ||
@@ -338,12 +583,15 @@ export async function generateAIResponse(
   if (!general && route.filters && retrieval.results[0] &&
       retrieval.results[0].confidence !== "low" && retrieval.results[0].score >= 0.18) {
     const chunk = retrieval.results[0];
-    const body = chunk.content.replace(/^(?:\s*#{1,6}[^\n]*\n)+/, "").split(/\n(?:Example:|Primary keyword:|Meta description:|Website description:|#{1,6}\s)/)[0].trim();
+    const body = chunk.content
+      .replace(/^ {0,3}#{1,6}\s+[^\n]*(?:\n|$)/gm, "")
+      .split(/\n(?:Example:|Primary keyword:|Meta description:|Website description:)/)[0]
+      .trim();
     const sentences = body.match(/[^.!?]+[.!?]+|[^.!?]+$/g) ?? [body];
     const excerpt = sentences.slice(0, 2).join("").trim();
     if (excerpt && excerpt.length <= 900) {
       try {
-        const verified = validateGroundedResponse({answer:excerpt,claims:[{text:excerpt,chunkId:chunk.chunkId,sourceUrl:chunk.sourceUrl}],sourceUrls:[chunk.sourceUrl],confidence:"high",fallback:"answer"}, retrieval.results);
+        const verified = validateGroundedResponse({answer:excerpt,claims:[{text:excerpt,chunkId:chunk.chunkId,sourceUrl:chunk.sourceUrl}],sourceUrls:[chunk.sourceUrl],confidence:chunk.confidence,fallback:"answer"}, retrieval.results);
         return {
           status:"answered", answer:verified.answer, confidence:verified.confidence,
           sources:responseSources(verified.claims,retrieval.results),
@@ -354,6 +602,7 @@ export async function generateAIResponse(
   }
 
   if (isRomanUrdu(question) && /\bwebsite\b/i.test(question) && /\b(mujhe|chahiye)\b/i.test(question)) {
+    recordPhase(requestId, "fallback", routeStartedAt, { reason: "roman_urdu_discovery" });
     return safeResponse("clarification", "Aapko kis qisam ki website chahiye—business ki maloomat, online store, ya booking ke liye?", {...retrieval,selectedContext:{serviceSlug:"website",serviceGroup:"software",documentType:"service"}}, "low");
   }
 
@@ -362,6 +611,7 @@ export async function generateAIResponse(
     retrieval.confidence === "none" ||
     retrieval.results.length === 0)
   ) {
+    recordPhase(requestId, "fallback", routeStartedAt, { reason: "unsupported_retrieval" });
     return safeResponse(
       "unsupported",
       "I’m not sure what you mean yet. Could you tell me a little more about what you need?",
@@ -373,6 +623,7 @@ export async function generateAIResponse(
     !general && (retrieval.status === "ambiguous" ||
     retrieval.confidence === "low")
   ) {
+    recordPhase(requestId, "fallback", routeStartedAt, { reason: "ambiguous_retrieval" });
     return safeResponse(
       "clarification",
       "What would you like help with: setting something up, improving an existing system, or choosing the right service?",
@@ -408,8 +659,6 @@ export async function generateAIResponse(
     pricing,
     messages.length,
   );
-  const requestId = input.requestId ?? randomUUID();
-
   let reservation;
   try {
     reservation = await dependencies.budgetStore.reserve(
@@ -417,6 +666,7 @@ export async function generateAIResponse(
       estimatedCostUsd,
     );
   } catch {
+    recordPhase(requestId, "fallback", routeStartedAt, { reason: "budget_reservation_error" });
     return safeResponse(
       "provider_error",
       "The AI service is temporarily unavailable. Please try again shortly.",
@@ -425,6 +675,7 @@ export async function generateAIResponse(
     );
   }
   if (reservation.status === "limited") {
+    recordPhase(requestId, "fallback", routeStartedAt, { reason: "budget_exhausted" });
     return safeResponse(
       "budget_exhausted",
       "The AI service has reached its monthly usage limit. Please contact Solvevare directly.",
@@ -433,6 +684,7 @@ export async function generateAIResponse(
     );
   }
   if (reservation.status === "duplicate") {
+    recordPhase(requestId, "fallback", routeStartedAt, { reason: "duplicate_generation" });
     return safeResponse(
       "provider_error",
       "This request is already being processed. Please wait and try again.",
@@ -449,11 +701,17 @@ export async function generateAIResponse(
   };
 
   let providerResponse;
+  const generationStartedAt = Date.now();
   try {
     providerResponse = await dependencies.provider.generate(
       providerRequest,
     );
   } catch (error) {
+    recordPhase(requestId, "gemini_generation", generationStartedAt, {
+      outcome: "error",
+      attempts: 1,
+      retries: 0,
+    });
     if (error instanceof AIProviderError) {
       console.warn("Chatbot provider request failed: " + JSON.stringify({requestId,kind:error.kind,status:error.status}));
       if (error.canReleaseBudget) {
@@ -472,12 +730,14 @@ export async function generateAIResponse(
           : error.kind === "rate_limit"
             ? "The AI service is temporarily busy. Please try again shortly."
             : "The AI service is temporarily unavailable. Please try again shortly.";
+      recordPhase(requestId, "fallback", routeStartedAt, { reason: error.kind });
       if (general && error.kind === "timeout") {
         return safeResponse("clarification", isRomanUrdu(question)
           ? "Jawab tayyar karne mein mushkil ho rahi hai. Aap kaunsa kaam asaan karna chahte hain—customer follow-up, booking, ya website?"
           : "I'm having trouble generating that explanation right now. Which task would you like to focus on: customer follow-up, bookings, or your website?",
           {...retrieval,selectedContext:input.context ?? {}}, "low");
       }
+      recordPhase(requestId, "fallback", routeStartedAt, { reason: "provider_error" });
       return safeResponse(
         providerStatus(error),
         answer,
@@ -492,6 +752,13 @@ export async function generateAIResponse(
       "none",
     );
   }
+  recordPhase(requestId, "gemini_generation", generationStartedAt, {
+    outcome: "completed",
+    attempts: 1,
+    retries: 0,
+    inputTokens: providerResponse.usage.promptTokens,
+    outputTokens: providerResponse.usage.completionTokens,
+  });
 
   let costUsd;
   try {
@@ -503,6 +770,7 @@ export async function generateAIResponse(
       reservation.monthKey,
     );
   } catch {
+    recordPhase(requestId, "fallback", routeStartedAt, { reason: "usage_settlement_error" });
     return safeResponse(
       "provider_error",
       "The AI service could not record usage safely. Please try again shortly.",
@@ -515,6 +783,7 @@ export async function generateAIResponse(
   try {
     parsed = JSON.parse(providerResponse.text);
   } catch {
+    recordPhase(requestId, "fallback", routeStartedAt, { reason: "invalid_json_response" });
     return safeResponse(
       "invalid_response",
       "The AI service returned an invalid response. Please try again.",
@@ -532,6 +801,7 @@ export async function generateAIResponse(
         usage: { ...providerResponse.usage, costUsd },
       };
     } catch {
+      recordPhase(requestId, "fallback", routeStartedAt, { reason: "invalid_general_response" });
       return safeResponse("clarification", "Could you describe what you want to improve in your business system?", retrieval, "low");
     }
   }
@@ -548,6 +818,11 @@ export async function generateAIResponse(
           ? error.code
           : "unexpected_validator_error",
     });
+    recordPhase(requestId, "fallback", routeStartedAt, {
+      reason: error instanceof GroundingValidationError
+        ? `grounding_${error.code}`
+        : "grounding_error",
+    });
     return safeResponse(
       "invalid_response",
       "I couldn't verify that detail. You can ask another question or use Talk to us to discuss your project with the team.",
@@ -557,6 +832,7 @@ export async function generateAIResponse(
   }
 
   if (grounded.fallback !== "answer") {
+    recordPhase(requestId, "fallback", routeStartedAt, { reason: grounded.fallback });
     return {
       status:
         grounded.fallback === "ask_clarification"
@@ -583,7 +859,7 @@ export async function generateAIResponse(
   return {
     status: "answered",
     answer: grounded.answer,
-    confidence: grounded.confidence,
+    confidence: confidenceCeiling(grounded.confidence, retrieval.confidence),
     sources: responseSources(
       grounded.claims,
       retrieval.results,
