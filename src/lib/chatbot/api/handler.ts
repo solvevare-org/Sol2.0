@@ -12,6 +12,27 @@ import type {
 } from "@/lib/chatbot/ai/types";
 
 const MAX_CHAT_BODY_BYTES = 32 * 1024;
+const CHAT_END_TO_END_DEADLINE_MS = 20_000;
+const CHAT_RESERVATION_DEADLINE_MS = 5_000;
+const CHAT_GENERATION_DEADLINE_MS = 18_500;
+
+async function withDeadline<T>(
+  operation: Promise<T>,
+  timeoutMs: number,
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new DOMException("Operation timed out", "TimeoutError")),
+      timeoutMs,
+    );
+  });
+  try {
+    return await Promise.race([operation, timeout]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
 
 type ChatHandlerDependencies = {
   generate: (input: AIGenerationInput) => Promise<AIResponse>;
@@ -20,6 +41,7 @@ type ChatHandlerDependencies = {
     requestId: string,
   ) => Promise<BudgetReservation | "reserved" | "duplicate" | "limited">;
   createRequestId?: () => string;
+  generationDeadlineMs?: number;
 };
 
 type ChatApiResponseBody = {
@@ -67,6 +89,13 @@ export async function handleChatRequest(
   request: Request,
   dependencies: ChatHandlerDependencies,
 ): Promise<Response> {
+  const endToEndStartedAt = Date.now();
+  const requestController = new AbortController();
+  const endToEndTimer = setTimeout(
+    () => requestController.abort(),
+    CHAT_END_TO_END_DEADLINE_MS,
+  );
+  try {
   if (!hasTrustedOrigin(request)) {
     return jsonResponse(403, {
       ok: false,
@@ -109,9 +138,12 @@ export async function handleChatRequest(
   let reservation;
   const reservationStartedAt = Date.now();
   try {
-    reservation = await dependencies.reserveChatRequest(
-      getClientAddress(request),
-      requestId,
+    reservation = await withDeadline(
+      dependencies.reserveChatRequest(
+        getClientAddress(request),
+        requestId,
+      ),
+      CHAT_RESERVATION_DEADLINE_MS,
     );
   } catch {
     recordPhase(requestId, "chat_reservation", reservationStartedAt, "error");
@@ -152,22 +184,42 @@ export async function handleChatRequest(
   let response: AIResponse;
   const generationStartedAt = Date.now();
   try {
-    response = await dependencies.generate({
-      question: parsed.data.message,
-      conversation: parsed.data.conversation,
-      context: parsed.data.context,
-      requestId,
-    });
-  } catch {
+    response = await withDeadline(
+      dependencies.generate({
+        question: parsed.data.message,
+        conversation: parsed.data.conversation,
+        context: parsed.data.context,
+        requestId,
+      }),
+      dependencies.generationDeadlineMs ?? CHAT_GENERATION_DEADLINE_MS,
+    );
+  } catch (error) {
     recordPhase(requestId, "api_generation", generationStartedAt, "error");
-    return jsonResponse(503, {
-      ok: false,
-      code: "CHAT_UNAVAILABLE",
-      message:
-        "The chat service is temporarily unavailable. Please try again shortly.",
+    recordPhase(requestId, "api_end_to_end", endToEndStartedAt, "timeout");
+    const timedOut =
+      error instanceof DOMException &&
+      (error.name === "TimeoutError" || error.name === "AbortError");
+    if (!timedOut) {
+      return jsonResponse(503, {
+        ok: false,
+        code: "CHAT_UNAVAILABLE",
+        message:
+          "The chat service is temporarily unavailable. Please try again shortly.",
+      });
+    }
+    return jsonResponse(200, {
+      ok: true,
+      status: "provider_timeout",
+      answer:
+        "I’m taking longer than expected to prepare a grounded answer. Please try again, or use Talk to us if you need help now.",
+      confidence: "low",
+      sources: [],
+      handoff: true,
+      code: "CHAT_DEADLINE",
     });
   }
   recordPhase(requestId, "api_generation", generationStartedAt, response.status);
+  recordPhase(requestId, "api_end_to_end", endToEndStartedAt, "completed");
 
   return jsonResponse(200, {
     ok: true,
@@ -179,4 +231,7 @@ export async function handleChatRequest(
     selectedContext: response.selectedContext,
     handoff: response.handoff ?? handoffFor(response.status),
   });
+  } finally {
+    clearTimeout(endToEndTimer);
+  }
 }

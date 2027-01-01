@@ -328,6 +328,7 @@ test("disabled GHL service returns a safe disabled result", async () => {
 
 test("GHL failure preserves email fallback", async () => {
   let emailFallbackCalled = false;
+  let syncStatus;
   await syncGHLLeadWithEmailFallback(
     {
       async sync() {
@@ -338,8 +339,37 @@ test("GHL failure preserves email fallback", async () => {
     async () => {
       emailFallbackCalled = true;
     },
+    (status) => {
+      syncStatus = status;
+    },
   );
   assert.equal(emailFallbackCalled, true);
+  assert.equal(syncStatus, "failed");
+});
+
+test("GHL sync status is reported without changing email fallback behavior", async () => {
+  let emailFallbackCalled = false;
+  let syncStatus;
+  await syncGHLLeadWithEmailFallback(
+    {
+      async sync() {
+        return {
+          status: "created",
+          contactId: "contact-123",
+          duplicatePrevented: false,
+        };
+      },
+    },
+    lead(),
+    async () => {
+      emailFallbackCalled = true;
+    },
+    (status) => {
+      syncStatus = status;
+    },
+  );
+  assert.equal(emailFallbackCalled, true);
+  assert.equal(syncStatus, "created");
 });
 
 test("GHL configuration defaults to disabled and requires activation values", () => {

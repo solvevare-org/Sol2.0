@@ -29,6 +29,7 @@ export function isOpenDiscoveryQuestion(value: string): boolean {
 
 export function isLeadInterruption(value: string): boolean {
   return /\?|\b(?:what|why|how|when|where|can you|do you|tell me|explain|kya|kaise|kitna)\b/i.test(value) ||
+    isContactPageRequest(value) ||
     isPrivateInformationRequest(value) ||
     Boolean(socialReply(value));
 }

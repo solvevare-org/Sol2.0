@@ -7,6 +7,7 @@ const ts = require("typescript");
 
 const root = process.cwd();
 const moduleCache = new Map();
+const moduleOverrides = new Map();
 
 function loadTypeScript(relativePath) {
   const filename = path.resolve(root, relativePath);
@@ -24,6 +25,9 @@ function loadTypeScript(relativePath) {
   moduleCache.set(filename, loadedModule.exports);
 
   const localRequire = (specifier) => {
+    if (moduleOverrides.has(specifier)) {
+      return moduleOverrides.get(specifier);
+    }
     if (specifier === "server-only") return {};
     if (specifier.startsWith("@/")) {
       return loadTypeScript(path.join("src", `${specifier.slice(2)}.ts`));
@@ -61,11 +65,17 @@ const {
   buildChatRequest,
   buildConversationHistory,
   buildLeadSubmission,
+  describeLeadOutcome,
+  LeadSubmissionError,
   submitLead,
 } = loadTypeScript("src/lib/chatbot/ui/chat-flow.ts");
-const { contactSubmissionSchema } = loadTypeScript(
-  "src/lib/validation/contact.ts",
-);
+const {
+  contactSubmissionSchema,
+  contactValueSchema,
+  locationValueSchema,
+  isValidEmailAddress,
+  isValidLocation,
+} = loadTypeScript("src/lib/validation/contact.ts");
 const { readJsonRequest } = loadTypeScript(
   "src/lib/http/request-security.ts",
 );
@@ -572,12 +582,57 @@ test("unexpected generation errors return a safe 503", async () => {
   assert.equal(response.status, 503);
 });
 
+test("chat generation deadline returns a grounded timeout fallback and recovers", async () => {
+  let attempt = 0;
+  const timed = await handleChatRequest(
+    createRequest({ requestId, message: "Hi" }),
+    defaultDependencies({
+      generationDeadlineMs: 20,
+      generate: async () => {
+        await new Promise((resolve) => setTimeout(resolve, 80));
+        return answeredResponse();
+      },
+    }),
+  );
+  assert.equal(timed.status, 200);
+  const timedBody = await timed.json();
+  assert.equal(timedBody.status, "provider_timeout");
+  assert.equal(timedBody.handoff, true);
+
+  const recovered = await handleChatRequest(
+    createRequest({ requestId, message: "Hi" }),
+    defaultDependencies({
+      generate: async () => {
+        attempt += 1;
+        return answeredResponse();
+      },
+    }),
+  );
+  assert.equal(recovered.status, 200);
+  assert.equal((await recovered.json()).status, "answered");
+  assert.equal(attempt, 1);
+});
+
+test("chat reservation deadline is bounded and returns 503", async () => {
+  const response = await handleChatRequest(
+    createRequest({ requestId, message: "Hi" }),
+    defaultDependencies({
+      reserveChatRequest: async () => {
+        await new Promise((resolve) => setTimeout(resolve, 5_100));
+        return "reserved";
+      },
+    }),
+  );
+  assert.equal(response.status, 503);
+});
+
 test("lead capture payload preserves existing contact fields", () => {
   const payload = buildLeadSubmission({
     idempotencyKey: requestId,
     need: "GoHighLevel setup",
     name: "Visitor",
     business: "Example Co",
+    location: "Austin, Texas",
     interestedService: "GoHighLevel setup",
     conversationSummary: "Visitor: setup",
     contact: "visitor@example.com",
@@ -586,12 +641,307 @@ test("lead capture payload preserves existing contact fields", () => {
   assert.equal(payload.need, "GoHighLevel setup");
   assert.equal(payload.name, "Visitor");
   assert.equal(payload.business, "Example Co");
+  assert.equal(payload.location, "Austin, Texas");
   assert.equal(payload.interestedService, "GoHighLevel setup");
   assert.equal(payload.conversationSummary, "Visitor: setup");
   assert.equal(payload.website, "");
 
   const parsed = contactSubmissionSchema.safeParse(payload);
   assert.equal(parsed.success, true);
+  assert.equal(
+    contactSubmissionSchema.safeParse({ ...payload, location: "x".repeat(201) })
+      .success,
+    false,
+  );
+  assert.equal(
+    contactSubmissionSchema.safeParse({ ...payload, location: "qa@example.com" })
+      .success,
+    false,
+  );
+  assert.equal(
+    contactSubmissionSchema.safeParse({ ...payload, location: "+44 20 7946 0958" })
+      .success,
+    false,
+  );
+});
+
+test("lead contact validation rejects malformed email and accepts trimmed email and international phone", () => {
+  for (const contact of [
+    "rahatexample.com",
+    "user@",
+    "user@example",
+    "user@example..com",
+    "user@@example.com",
+    "123456",
+    " ",
+  ]) {
+    assert.equal(
+      contactValueSchema.safeParse(contact).success,
+      false,
+      `Expected ${JSON.stringify(contact)} to be rejected`,
+    );
+  }
+  const email = contactValueSchema.safeParse(" name+test@example.com ");
+  assert.equal(email.success, true);
+  if (email.success) assert.equal(email.data, "name+test@example.com");
+  assert.equal(
+    contactValueSchema.safeParse("+44 20 7946 0958").success,
+    true,
+  );
+});
+
+test("location validation rejects email, phone, and punctuation while accepting addresses", () => {
+  for (const location of [
+    "qa@example.com",
+    "+44 20 7946 0958",
+    "1234567890",
+    "...",
+    " ",
+  ]) {
+    assert.equal(
+      locationValueSchema.safeParse(location).success,
+      false,
+      `Expected ${JSON.stringify(location)} to be rejected`,
+    );
+  }
+  for (const location of [
+    "Austin, Texas",
+    "Karachi, Sindh",
+    "دبي، الإمارات العربية المتحدة",
+    "12 Collins Street, Melbourne VIC",
+    "Greater London",
+  ]) {
+    assert.equal(
+      isValidLocation(location),
+      true,
+      `Expected ${JSON.stringify(location)} to be accepted`,
+    );
+  }
+});
+
+test("malformed contact-only inputs are rejected with exact reproduction coverage", () => {
+  for (const contact of [
+    "user@example.com?",
+    "user@example..com",
+    "user@example.c0",
+    "user@",
+    "rahatexample.com",
+    " ",
+  ]) {
+    assert.equal(
+      contactValueSchema.safeParse(contact).success,
+      false,
+      `Expected ${JSON.stringify(contact)} to be rejected`,
+    );
+  }
+  assert.equal(isValidEmailAddress("name+test@example.com"), true);
+  assert.equal(isValidEmailAddress("name+test@sub.example.co.uk"), true);
+  assert.equal(contactValueSchema.safeParse("+92 300 1234567").success, true);
+});
+
+test("server lead validation rejects punctuation-only name and business values", () => {
+  const validPayload = buildLeadSubmission({
+    idempotencyKey: requestId,
+    need: "Setup",
+    name: "A.",
+    business: "HVAC",
+    contact: "visitor@example.com",
+  });
+  assert.equal(contactSubmissionSchema.safeParse(validPayload).success, true);
+  assert.equal(
+    contactSubmissionSchema.safeParse({ ...validPayload, name: "..." })
+      .success,
+    false,
+  );
+  assert.equal(
+    contactSubmissionSchema.safeParse({ ...validPayload, business: "???" })
+      .success,
+    false,
+  );
+});
+
+test("contact API blocks malformed email before reservation and protects uncertain delivery", async () => {
+  const validationModule = loadTypeScript("src/lib/validation/contact.ts");
+  const securityModule = loadTypeScript("src/lib/http/request-security.ts");
+  const { ContactDeliveryError } = loadTypeScript("src/lib/email/mailer.ts");
+  let reserveCount = 0;
+  let releaseCount = 0;
+  let crmStatus = "disabled";
+  const mailerModule = {
+    ContactDeliveryError,
+    getSmtpConfiguration: () => ({}),
+    sendContactNotification: async () => {
+      throw new ContactDeliveryError("uncertain", false);
+    },
+  };
+  const rateLimitModule = {
+    async reserveContactSubmission() {
+      reserveCount += 1;
+      return "reserved";
+    },
+    async releaseContactSubmission() {
+      releaseCount += 1;
+    },
+  };
+  const fallbackModule = {
+    async syncGHLLeadWithEmailFallback(
+      _service,
+      _input,
+      emailFallback,
+      onSyncResult,
+    ) {
+      onSyncResult(crmStatus);
+      await emailFallback();
+    },
+  };
+
+  moduleOverrides.set("@/lib/email/mailer", mailerModule);
+  moduleOverrides.set("@/lib/email/rate-limit", rateLimitModule);
+  moduleOverrides.set("@/lib/http/request-security", securityModule);
+  moduleOverrides.set("@/lib/validation/contact", validationModule);
+  moduleOverrides.set("@/lib/ghl/fallback", fallbackModule);
+  moduleOverrides.set("@/lib/ghl/runtime", {
+    createGHLService: () => ({ async sync() { return { status: "disabled" }; } }),
+  });
+
+  try {
+    const { POST } = loadTypeScript("src/app/api/contact/route.ts");
+    const makeRequest = (contact) =>
+      new Request("https://solvevare.com/api/contact/", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          host: "solvevare.com",
+          origin: "https://solvevare.com",
+        },
+        body: JSON.stringify({
+          idempotencyKey: requestId,
+          need: "Setup",
+          business: "Example Co",
+          contact,
+        }),
+      });
+
+    const invalid = await POST(makeRequest("user@example..com"));
+    assert.equal(invalid.status, 400);
+    assert.equal(reserveCount, 0);
+
+    const uncertain = await POST(makeRequest("visitor@example.com"));
+    assert.equal(uncertain.status, 502);
+    assert.equal((await uncertain.json()).code, "DELIVERY_UNCERTAIN");
+    assert.equal(releaseCount, 0);
+
+    mailerModule.sendContactNotification = async () => {
+      throw new ContactDeliveryError("rejected", true);
+    };
+    const rejected = await POST(makeRequest("visitor@example.com"));
+    assert.equal(rejected.status, 502);
+    assert.equal((await rejected.json()).code, "EMAIL_DELIVERY_FAILED");
+    assert.equal(releaseCount, 1);
+
+    crmStatus = "created";
+    mailerModule.sendContactNotification = async () => {
+      throw new ContactDeliveryError("uncertain", false);
+    };
+    const partial = await POST(makeRequest("visitor@example.com"));
+    const partialBody = await partial.json();
+    assert.equal(partial.status, 200);
+    assert.equal(partialBody.ok, true);
+    assert.equal(partialBody.crmSync, "created");
+    assert.equal(partialBody.teamNotification, "unknown");
+    assert.equal(releaseCount, 1);
+  } finally {
+    for (const specifier of [
+      "@/lib/email/mailer",
+      "@/lib/email/rate-limit",
+      "@/lib/http/request-security",
+      "@/lib/validation/contact",
+      "@/lib/ghl/fallback",
+      "@/lib/ghl/runtime",
+    ]) {
+      moduleOverrides.delete(specifier);
+    }
+  }
+});
+
+test("partial CRM success keeps the same idempotency key blocked from replay", async () => {
+  const validationModule = loadTypeScript("src/lib/validation/contact.ts");
+  const securityModule = loadTypeScript("src/lib/http/request-security.ts");
+  const { ContactDeliveryError } = loadTypeScript("src/lib/email/mailer.ts");
+  const reserved = new Set();
+  let releaseCount = 0;
+  let deliveryCount = 0;
+  const mailerModule = {
+    ContactDeliveryError,
+    getSmtpConfiguration: () => ({}),
+    async sendContactNotification() {
+      deliveryCount += 1;
+      throw new ContactDeliveryError("team email rejected explicitly", true);
+    },
+  };
+  const rateLimitModule = {
+    async reserveContactSubmission(_ip, key) {
+      if (reserved.has(key)) return "duplicate";
+      reserved.add(key);
+      return "reserved";
+    },
+    async releaseContactSubmission(_ip, key) {
+      releaseCount += 1;
+      reserved.delete(key);
+    },
+  };
+  const fallbackModule = {
+    async syncGHLLeadWithEmailFallback(_service, _input, emailFallback, onSyncResult) {
+      onSyncResult("created");
+      await emailFallback();
+    },
+  };
+  moduleOverrides.set("@/lib/email/mailer", mailerModule);
+  moduleOverrides.set("@/lib/email/rate-limit", rateLimitModule);
+  moduleOverrides.set("@/lib/http/request-security", securityModule);
+  moduleOverrides.set("@/lib/validation/contact", validationModule);
+  moduleOverrides.set("@/lib/ghl/fallback", fallbackModule);
+  moduleOverrides.set("@/lib/ghl/runtime", {
+    createGHLService: () => ({ async sync() { return { status: "created" }; } }),
+  });
+  try {
+    moduleCache.delete(path.resolve(root, "src/app/api/contact/route.ts"));
+    const { POST } = loadTypeScript("src/app/api/contact/route.ts");
+    const makeRequest = () =>
+      new Request("https://solvevare.com/api/contact/", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          host: "solvevare.com",
+          origin: "https://solvevare.com",
+        },
+        body: JSON.stringify({
+          idempotencyKey: requestId,
+          need: "Setup",
+          business: "Example Co",
+          contact: "visitor@example.com",
+        }),
+      });
+    const first = await POST(makeRequest());
+    assert.equal(first.status, 200);
+    assert.equal((await first.json()).crmSync, "created");
+    assert.equal(releaseCount, 0);
+    const replay = await POST(makeRequest());
+    assert.equal(replay.status, 409);
+    assert.equal((await replay.json()).code, "DUPLICATE_SUBMISSION");
+    assert.equal(deliveryCount, 1);
+  } finally {
+    for (const specifier of [
+      "@/lib/email/mailer",
+      "@/lib/email/rate-limit",
+      "@/lib/http/request-security",
+      "@/lib/validation/contact",
+      "@/lib/ghl/fallback",
+      "@/lib/ghl/runtime",
+    ]) {
+      moduleOverrides.delete(specifier);
+    }
+  }
 });
 
 test("contact submission failure preserves the original error", async () => {
@@ -608,13 +958,107 @@ test("contact submission failure preserves the original error", async () => {
           new Response(
             JSON.stringify({
               ok: false,
-              message: "Contact delivery failed.",
+              code: "EMAIL_DELIVERY_FAILED",
+              teamNotification: "failed",
+              message: "The team notification was not accepted.",
             }),
             { status: 502 },
           ),
       ),
-    /Contact delivery failed/,
+    /details are still here; please try again/,
   );
+});
+
+test("non-JSON and missing-status delivery responses are unknown, not retryable", async () => {
+  const basePayload = buildLeadSubmission({
+    idempotencyKey: requestId,
+    need: "Setup",
+    business: "Example Co",
+    contact: "visitor@example.com",
+  });
+  for (const fetchImpl of [
+    async () => new Response("Bad Gateway", { status: 502 }),
+    async () =>
+      new Response(
+        JSON.stringify({ ok: false, message: "Please try again later." }),
+        { status: 502 },
+      ),
+  ]) {
+    await assert.rejects(
+      () => submitLead(basePayload, fetchImpl),
+      (error) =>
+        error instanceof LeadSubmissionError &&
+        error.code === "DELIVERY_UNCERTAIN" &&
+        !error.retryable,
+    );
+  }
+});
+
+test("unexpected 502 status codes are unknown rather than definite failure", async () => {
+  await assert.rejects(
+    () =>
+      submitLead(
+        buildLeadSubmission({
+          idempotencyKey: requestId,
+          need: "Setup",
+          business: "Example Co",
+          contact: "visitor@example.com",
+        }),
+        async () =>
+          new Response(
+            JSON.stringify({
+              ok: false,
+              code: "MYSTERY_GATEWAY",
+              message: "Retry now.",
+            }),
+            { status: 502 },
+          ),
+      ),
+    (error) =>
+      error instanceof LeadSubmissionError &&
+      error.code === "DELIVERY_UNCERTAIN" &&
+      !error.retryable,
+  );
+});
+
+test("lead delivery timeout is uncertain and must not be retried automatically", async () => {
+  const neverCompletes = (_url, options) =>
+    new Promise((_, reject) => {
+      options.signal.addEventListener(
+        "abort",
+        () => reject(new DOMException("Aborted", "AbortError")),
+        { once: true },
+      );
+    });
+  await assert.rejects(
+    () =>
+      submitLead(
+        buildLeadSubmission({
+          idempotencyKey: requestId,
+          need: "Setup",
+          business: "Example Co",
+          contact: "visitor@example.com",
+        }),
+        neverCompletes,
+        undefined,
+        5,
+      ),
+    (error) =>
+      error instanceof LeadSubmissionError &&
+      error.code === "DELIVERY_UNCERTAIN" &&
+      !error.retryable,
+  );
+});
+
+test("lead outcome distinguishes team email, confirmation email, and CRM status", () => {
+  const outcome = describeLeadOutcome({
+    teamNotification: "accepted",
+    acknowledgement: "failed",
+    crmSync: "failed",
+  });
+  assert.match(outcome, /team notification was accepted/i);
+  assert.match(outcome, /confirmation email could not be confirmed/i);
+  assert.match(outcome, /CRM sync could not be confirmed/i);
 });
 
 test("email leads notify the team and acknowledge the customer; phone leads only notify the team", async () => {
@@ -625,11 +1069,12 @@ test("email leads notify the team and acknowledge the customer; phone leads only
   try {
     const { sendContactNotification } = loadTypeScript("src/lib/email/mailer.ts");
     const config = { host: "smtp.example.com", port: 587, secure: false, user: "team@example.com", password: "test", from: "team@example.com", recipient: "leads@example.com" };
-    const lead = { need: "Test enquiry", business: "QA", contact: "visitor@example.com" };
+    const lead = { need: "Test enquiry", business: "QA", location: "Austin, Texas", contact: "visitor@example.com" };
     assert.equal(await sendContactNotification(lead, config), "accepted");
     assert.equal(sent.length, 2);
     assert.equal(sent[0].to, config.recipient);
     assert.equal(sent[0].replyTo, lead.contact);
+    assert.match(sent[0].text, /Business location:\nAustin, Texas/);
     assert.equal(sent[1].to, lead.contact);
     assert.equal(sent[1].replyTo, config.recipient);
     assert.match(sent[1].text, /received your enquiry/);
@@ -647,6 +1092,24 @@ test("email leads notify the team and acknowledge the customer; phone leads only
     assert.equal(sent.length, 3);
     assert.equal(sent.filter(mail => mail.to === config.recipient).length, 1);
     nodemailer.createTransport = () => ({ async sendMail() { throw new Error("team notification unavailable"); } });
-    await assert.rejects(() => sendContactNotification(lead, config));
+    await assert.rejects(
+      () => sendContactNotification(lead, config),
+      (error) =>
+        error.name === "ContactDeliveryError" &&
+        error.safeToRetry === false,
+    );
+    nodemailer.createTransport = () => ({
+      async sendMail() {
+        const error = new Error("SMTP temporarily rejected the notification.");
+        error.responseCode = 451;
+        throw error;
+      },
+    });
+    await assert.rejects(
+      () => sendContactNotification(lead, config),
+      (error) =>
+        error.name === "ContactDeliveryError" &&
+        error.safeToRetry === true,
+    );
   } finally { nodemailer.createTransport = original; }
 });

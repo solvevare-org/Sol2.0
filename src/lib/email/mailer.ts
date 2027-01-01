@@ -36,6 +36,16 @@ const smtpConfigurationSchema = z
 
 export type SmtpConfiguration = z.infer<typeof smtpConfigurationSchema>;
 
+export class ContactDeliveryError extends Error {
+  constructor(
+    message: string,
+    readonly safeToRetry: boolean,
+  ) {
+    super(message);
+    this.name = "ContactDeliveryError";
+  }
+}
+
 export function getSmtpConfiguration(): SmtpConfiguration {
   const parsed = smtpConfigurationSchema.safeParse({
     host: process.env.SMTP_HOST,
@@ -75,23 +85,41 @@ export async function sendContactNotification(
     need: submission.need,
     name: submission.name,
     business: submission.business,
+    location: submission.location,
     interestedService: submission.interestedService,
     conversationSummary: submission.conversationSummary,
     contact: submission.contact,
     submittedAt: new Date(),
   });
   const replyTo = getReplyTo(submission.contact);
-  const result = await transport.sendMail({
-    from: configuration.from,
-    to: configuration.recipient,
-    ...(replyTo ? { replyTo } : {}),
-    subject: email.subject,
-    text: email.text,
-    html: email.html,
-  });
+  let result;
+  try {
+    result = await transport.sendMail({
+      from: configuration.from,
+      to: configuration.recipient,
+      ...(replyTo ? { replyTo } : {}),
+      subject: email.subject,
+      text: email.text,
+      html: email.html,
+    });
+  } catch (error) {
+    const responseCode =
+      error && typeof error === "object" && "responseCode" in error
+        ? error.responseCode
+        : undefined;
+    throw new ContactDeliveryError(
+      "SMTP did not confirm acceptance of the team notification.",
+      typeof responseCode === "number" &&
+        responseCode >= 400 &&
+        responseCode < 600,
+    );
+  }
 
   if (result.accepted.length === 0) {
-    throw new Error("SMTP did not accept the notification recipient.");
+    throw new ContactDeliveryError(
+      "SMTP did not accept the notification recipient.",
+      true,
+    );
   }
 
   // The team notification is already accepted. An acknowledgement failure must

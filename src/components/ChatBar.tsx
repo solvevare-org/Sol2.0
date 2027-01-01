@@ -5,14 +5,22 @@ import {
   buildChatRequest,
   buildConversationSummary,
   buildLeadSubmission,
+  describeLeadOutcome,
+  LeadSubmissionError,
   submitLead,
   type ChatMessage,
   type ChatSource,
 } from "@/lib/chatbot/ui/chat-flow";
 import type { RetrievalContext } from "@/lib/chatbot/retrieval/types";
+import {
+  contactValueSchema,
+  hasMeaningfulLeadValue,
+  isContactLike,
+  locationValueSchema,
+} from "@/lib/validation/contact";
 import { HUMAN_REQUEST, CANCEL_REQUEST, isContactPageRequest, isLeadInterruption } from "@/lib/chatbot/ai/conversation";
 
-type ChatStage = "need" | "name" | "business" | "contact" | "done";
+type ChatStage = "need" | "name" | "business" | "location" | "contact" | "done";
 type ChatKind = "message" | "service" | "human";
 type ChatEventDetail =
   | string
@@ -38,6 +46,7 @@ export function ChatBar() {
   const [contextualInquiry, setContextualInquiry] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [stage, setStage] = useState<ChatStage>("need");
+  const [inputError, setInputError] = useState("");
   const [typing, setTyping] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [selectedContext, setSelectedContext] =
@@ -48,15 +57,19 @@ export function ChatBar() {
     need: string;
     name: string;
     business: string;
+    location: string;
     interestedService?: string;
   }>({
     need: "",
     name: "",
     business: "",
+    location: "",
     interestedService: undefined,
   });
   const submissionKey = useRef<string | null>(null);
   const busyRef = useRef(false);
+  const activeRequestRef = useRef<AbortController | null>(null);
+  const conversationVersionRef = useRef(0);
   const messageId = useRef(0);
   const dockRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -120,7 +133,7 @@ export function ChatBar() {
     if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight;
   }, [messages, open, typing]);
 
-  const sendLead = async (contact: string) => {
+  const sendLead = async (contact: string, signal: AbortSignal) => {
     if (!submissionKey.current) submissionKey.current = crypto.randomUUID();
     return await submitLead(
       buildLeadSubmission({
@@ -128,29 +141,38 @@ export function ChatBar() {
         need: leadRef.current.need,
         name: leadRef.current.name,
         business: leadRef.current.business,
+        location: leadRef.current.location,
         interestedService: leadRef.current.interestedService,
         conversationSummary: buildConversationSummary(messages),
         contact,
         website: websiteRef.current?.value ?? "",
       }),
+      fetch,
+      signal,
     );
   };
 
   const resetConversation = () => {
-    if (typing || submitting) return;
+    conversationVersionRef.current += 1;
+    activeRequestRef.current?.abort();
+    activeRequestRef.current = null;
+    busyRef.current = false;
+    setSubmitting(false);
     setMessages([]);
     setDraft("");
+    setInputError("");
+    setTyping(false);
     setSelectedContext({});
     setContextualInquiry(false);
     pendingKindRef.current = null;
     stageRef.current = "need";
     setStage("need");
-    leadRef.current = { need: "", name: "", business: "" };
+    leadRef.current = { need: "", name: "", business: "", location: "" };
     submissionKey.current = null;
     messageId.current = 0;
   };
 
-  const requestChat = async (value: string) => {
+  const requestChat = async (value: string, signal: AbortSignal) => {
     const request = buildChatRequest(
       messages,
       value,
@@ -160,7 +182,7 @@ export function ChatBar() {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(request),
-      signal: AbortSignal.timeout(25_000),
+      signal: AbortSignal.any([signal, AbortSignal.timeout(25_000)]),
     }).catch(() => { throw new Error("The chat is taking longer than expected or the connection was interrupted. Please try again."); });
     let result: ChatApiResult | null = null;
     try {
@@ -184,11 +206,16 @@ export function ChatBar() {
     const value = text.trim();
     if (!value || busyRef.current || typing || submitting) return;
     busyRef.current = true;
+    const operationVersion = conversationVersionRef.current;
+    const requestController = new AbortController();
+    activeRequestRef.current = requestController;
+    const userMessage: ChatMessage = {
+      id: messageId.current++,
+      sender: "user",
+      text: value,
+    };
 
-    setMessages((current) => [
-      ...current,
-      { id: messageId.current++, sender: "user", text: value },
-    ]);
+    setMessages((current) => [...current, userMessage]);
     setDraft("");
     setOpen(true);
     setTyping(true);
@@ -201,49 +228,114 @@ export function ChatBar() {
       handoff?: boolean,
       generalGuidance?: boolean,
     ) => {
+      if (conversationVersionRef.current !== operationVersion) return;
       stageRef.current = stage;
       setStage(stage);
-      setMessages((current) => [
-        ...current,
-        {
-          id: messageId.current++,
-          sender: "solvevare",
-          text: reply,
-          sources,
-          handoff,
-          generalGuidance,
-        },
-      ]);
+      const assistantMessage: ChatMessage = {
+        id: messageId.current++,
+        sender: "solvevare",
+        text: reply,
+        sources,
+        handoff,
+        generalGuidance,
+      };
+      setMessages((current) => [...current, assistantMessage]);
       setTyping(false);
       busyRef.current = false;
+      if (activeRequestRef.current === requestController) {
+        activeRequestRef.current = null;
+      }
     };
 
     if (CANCEL_REQUEST.test(value)) {
-      leadRef.current = {need:"",name:"",business:""};
+      leadRef.current = { need: "", name: "", business: "", location: "" };
       submissionKey.current = null;
       setContextualInquiry(false);
+      pendingKindRef.current = null;
+      setSelectedContext({});
+      setMessages([userMessage]);
       finish("No problem—I've stopped collecting your details. What would you like to discuss instead?", "need");
       return;
     }
 
     if ((kind === "human" || HUMAN_REQUEST.test(value)) && !isContactPageRequest(value)) {
-      leadRef.current = {need:value,name:"",business:""};
-      submissionKey.current = null;
-      finish("Of course. What’s your name?", "name");
+      if (currentStage === "need" || currentStage === "done") {
+        leadRef.current = { need: value, name: "", business: "", location: "" };
+        submissionKey.current = null;
+        finish("Of course. What’s your name?", "name");
+      } else {
+        const nextDetail =
+          currentStage === "name"
+            ? "your name"
+            : currentStage === "business"
+              ? "your business details"
+              : currentStage === "location"
+                ? "your business location"
+                : "your email or phone number";
+        finish(
+          `Of course. I'll keep the details you've already shared. Please continue with ${nextDetail}, or type cancel.`,
+          currentStage,
+        );
+      }
+      return;
+    }
+
+    if (currentStage === "contact" && isContactLike(value)) {
+      const parsedContact = contactValueSchema.safeParse(value);
+      if (!parsedContact.success) {
+        setDraft(value);
+        finish(
+          "Please enter a valid email address, e.g. name@example.com, or a phone number with 7–15 digits.",
+          "contact",
+        );
+        return;
+      }
+      setSubmitting(true);
+      try {
+        const delivery = await sendLead(parsedContact.data, requestController.signal);
+        finish(describeLeadOutcome(delivery), "done");
+      } catch (error: unknown) {
+        const retryable =
+          error instanceof LeadSubmissionError && error.retryable;
+        if (retryable) setDraft(value);
+        finish(
+          error instanceof Error
+            ? error.message
+            : "We couldn't confirm whether your enquiry was delivered. Please don't submit it again; contact our team for a status update.",
+          retryable ? "contact" : "done",
+        );
+      } finally {
+        if (conversationVersionRef.current === operationVersion) {
+          setSubmitting(false);
+        }
+      }
       return;
     }
 
     if (kind === "service") {
-      leadRef.current = {need:value,name:"",business:"",interestedService:value.replace(/^I’m interested in –\s*/i, "")};
+      leadRef.current = {
+        need: value,
+        name: "",
+        business: "",
+        location: "",
+        interestedService: value.replace(/^I’m interested in –\s*/i, ""),
+      };
       submissionKey.current = null;
       currentStage = "need";
     }
 
-    if (["name", "business", "contact"].includes(currentStage) && isLeadInterruption(value)) {
+    const conversationalStatement =
+      /\b(?:i|we)\s+(?:need|want)\s+(?:help|advice|information|to know|to discuss)\b|\b(?:actually|by the way|different question|new question|separate question)\b/i.test(value) ||
+      (currentStage !== "business" &&
+        /\b(?:i|we|my|our)\b.{0,50}\b(?:run|own|have|miss|keep|manage|operate|issue|problem)\b/i.test(value));
+    if (
+      ["name", "business", "location", "contact"].includes(currentStage) &&
+      (isLeadInterruption(value) || conversationalStatement)
+    ) {
       try {
-        const result = await requestChat(value);
+        const result = await requestChat(value, requestController.signal);
         if (result.selectedContext) setSelectedContext(result.selectedContext);
-        finish(`${result.answer} When you're ready, you can continue with ${currentStage === "name" ? "your name" : currentStage === "business" ? "your business details" : "your email or phone number"}, or type cancel.`, currentStage, result.sources, result.handoff, result.generalGuidance);
+        finish(`${result.answer} When you're ready, you can continue with ${currentStage === "name" ? "your name" : currentStage === "business" ? "your business details" : currentStage === "location" ? "your business location" : "your email or phone number"}, or type cancel.`, currentStage, result.sources, result.handoff, result.generalGuidance);
       } catch {
         finish("I couldn't get an answer just now. You can ask again, continue with your details, or type cancel.",currentStage);
       }
@@ -251,7 +343,13 @@ export function ChatBar() {
     }
 
     if (currentStage === "name") {
-      if (value.length > 100) { finish("Please enter a name of up to 100 characters, or type cancel.", "name"); return; }
+      if (value.length > 100) { setDraft(value); finish("Please enter a name of up to 100 characters, or type cancel.", "name"); return; }
+      if (contactValueSchema.safeParse(value).success) {
+        setDraft(value);
+        finish("That looks like contact information, not a name. Please enter your name.", "name");
+        return;
+      }
+      if (!hasMeaningfulLeadValue(value)) { setDraft(value); finish("Please enter a name containing at least one letter or number.", "name"); return; }
       leadRef.current.name = value;
       finish(
         "Thanks. What kind of business is it?",
@@ -261,25 +359,46 @@ export function ChatBar() {
     }
 
     if (currentStage === "business") {
-      if (value.length > 300) { finish("Please keep your business details within 300 characters, or type cancel.", "business"); return; }
+      if (value.length > 300) { setDraft(value); finish("Please keep your business details within 300 characters, or type cancel.", "business"); return; }
+      if (contactValueSchema.safeParse(value).success) {
+        setDraft(value);
+        finish("That looks like contact information, not business details. Please enter your business type or name.", "business");
+        return;
+      }
+      if (!hasMeaningfulLeadValue(value)) { setDraft(value); finish("Please enter business details containing at least one letter or number.", "business"); return; }
       leadRef.current.business = value;
       finish(
-        "Got it. What’s the best email or phone number for the Solvevare team to reach you?",
+        "Got it. Where is your business located? A city and region is enough.",
+        "location",
+      );
+      return;
+    }
+
+    if (currentStage === "location") {
+      if (value.length > 200) { setDraft(value); finish("Please keep your business location within 200 characters.", "location"); return; }
+      if (!locationValueSchema.safeParse(value).success) {
+        setDraft(value);
+        finish("Please enter a valid city, region, country or address—not an email or phone number.", "location");
+        return;
+      }
+      leadRef.current.location = value;
+      finish(
+        "Thanks. What’s the best email or phone number for the Solvevare team to reach you?",
         "contact",
       );
       return;
     }
 
     if (currentStage === "contact") {
-      const isValidEmail = /^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(value);
-      const digitCount = value.replace(/\D/g, "").length;
-      const isValidPhone =
-        /^\+?[0-9][0-9 ().-]*$/.test(value) &&
-        digitCount >= 7 &&
-        digitCount <= 15;
-      if (!isValidEmail && !isValidPhone) {
+      const parsedContact = contactValueSchema.safeParse(value);
+      if (!parsedContact.success) {
+        const emailLike = /@|\./.test(value) && /\p{L}/u.test(value);
+        const message = emailLike
+          ? "Please enter a valid email address, e.g. name@example.com."
+          : "Please enter a valid email address, e.g. name@example.com, or a phone number with 7–15 digits.";
+        setDraft(value);
         finish(
-          "That doesn’t look like an email or a phone number. Could you check it?",
+          message,
           "contact",
         );
         return;
@@ -287,30 +406,28 @@ export function ChatBar() {
 
       setSubmitting(true);
       try {
-        const delivery = await sendLead(value);
-        finish(
-          delivery.acknowledgement === "failed"
-            ? "Your enquiry reached the team, but the confirmation email couldn't be sent. Please don't resubmit; the team has your details."
-            : delivery.acknowledgement === "accepted"
-              ? "Thanks! Your enquiry reached the team and the mail server accepted your confirmation email. Please check your inbox or spam folder."
-              : "Thanks! Your enquiry reached the team. A real person from Solvevare reads every chat.",
-          "done",
-        );
+        const delivery = await sendLead(parsedContact.data, requestController.signal);
+        finish(describeLeadOutcome(delivery), "done");
       } catch (error: unknown) {
+        const retryable =
+          error instanceof LeadSubmissionError && error.retryable;
+        if (retryable) setDraft(value);
         finish(
           error instanceof Error
             ? error.message
             : "We couldn’t send your message just now. Your details are still here; please try again.",
-          "contact",
+          retryable ? "contact" : "done",
         );
       } finally {
-        setSubmitting(false);
+        if (conversationVersionRef.current === operationVersion) {
+          setSubmitting(false);
+        }
       }
       return;
     }
 
     try {
-      const result = await requestChat(value);
+      const result = await requestChat(value, requestController.signal);
       if (result.selectedContext) {
         setSelectedContext(result.selectedContext);
       }
@@ -338,7 +455,14 @@ export function ChatBar() {
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!draft.trim() || typing || submitting) return;
+    if (typing || submitting) return;
+    if (!draft.trim()) {
+      if (stageRef.current === "contact") {
+        setInputError("Please enter a valid email address, e.g. name@example.com.");
+      }
+      return;
+    }
+    setInputError("");
     inputRef.current?.focus({ preventScroll: true });
     const kind =
       pendingKindRef.current ??
@@ -354,9 +478,21 @@ export function ChatBar() {
       ? "Your name"
       : inputStage === "business"
         ? "Your business"
+        : inputStage === "location"
+          ? "Business location"
         : inputStage === "contact"
           ? "Your email or phone number"
           : "Ask anything";
+  const inputMaxLength =
+    inputStage === "name"
+      ? 100
+      : inputStage === "business"
+        ? 300
+        : inputStage === "location"
+      ? 200
+      : inputStage === "contact"
+        ? 254
+        : 2000;
   const websiteRef = useRef<HTMLInputElement>(null);
 
   return (
@@ -385,9 +521,8 @@ export function ChatBar() {
               <button
                 type="button"
                 onClick={resetConversation}
-                disabled={typing || submitting}
                 aria-label="Reset conversation"
-                className="rounded-full border-0 bg-transparent px-2 py-1 text-xs text-[#515157] disabled:opacity-50"
+                className="rounded-full border-0 bg-transparent px-2 py-1 text-xs text-[#515157]"
               >
                 Reset
               </button>
@@ -484,6 +619,15 @@ export function ChatBar() {
       )}
 
       <div className="solvevare-chat-bar fixed inset-x-0 z-[60] flex flex-col items-center px-4 pointer-events-none">
+        {inputError && (
+          <p
+            id="solvevare-chat-input-error"
+            className="mb-1 max-w-[760px] text-xs text-[#b42318]"
+            role="alert"
+          >
+            {inputError}
+          </p>
+        )}
         <form
           onSubmit={submit}
           aria-busy={submitting}
@@ -516,13 +660,18 @@ export function ChatBar() {
           <input
             ref={inputRef}
             value={draft}
-            onChange={(event) => setDraft(event.target.value)}
+            onChange={(event) => {
+              setDraft(event.target.value);
+              setInputError("");
+            }}
             readOnly={typing || submitting}
-            maxLength={2000}
+            maxLength={inputMaxLength}
             onFocus={() => {
               if (messages.length > 0 && !open) setOpen(true);
             }}
             aria-label={hint}
+            aria-invalid={Boolean(inputError)}
+            aria-describedby={inputError ? "solvevare-chat-input-error" : undefined}
             autoComplete="off"
             className="relative z-[1] h-full min-w-0 flex-1 border-0 bg-transparent text-[17px] text-[#1d1d1f] outline-none"
           />
@@ -530,7 +679,7 @@ export function ChatBar() {
             className="solvevare-chat-send grid h-11 w-11 shrink-0 place-items-center rounded-full border-0 text-white"
             type="submit"
             aria-label="Send"
-            disabled={typing || submitting || !draft.trim()}
+            disabled={typing || submitting || (!draft.trim() && inputStage !== "contact")}
             style={{
               backgroundColor: draft.trim() && !typing && !submitting ? "#111111" : "#c7c7cc",
             }}

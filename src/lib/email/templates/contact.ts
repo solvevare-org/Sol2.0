@@ -2,6 +2,7 @@ export type ContactEmailDetails = {
   need: string;
   name?: string;
   business: string;
+  location?: string;
   interestedService?: string;
   conversationSummary?: string;
   contact: string;
@@ -26,6 +27,7 @@ export function createContactEmail(details: ContactEmailDetails) {
   const need = escapeHtml(details.need);
   const name = details.name ? escapeHtml(details.name) : "";
   const business = escapeHtml(details.business);
+  const location = details.location ? escapeHtml(details.location) : "";
   const interestedService = details.interestedService
     ? escapeHtml(details.interestedService)
     : "";
@@ -38,6 +40,7 @@ export function createContactEmail(details: ContactEmailDetails) {
     ["What they need", need],
     ...(name ? [["Name", name] as [string, string]] : []),
     ["Business", business],
+    ...(location ? [["Business location", location] as [string, string]] : []),
     ...(interestedService
       ? [["Interested service", interestedService] as [string, string]]
       : []),
@@ -56,6 +59,7 @@ export function createContactEmail(details: ContactEmailDetails) {
       `What they need:\n${details.need}`,
       ...(details.name ? [`Name:\n${details.name}`] : []),
       `Business:\n${details.business}`,
+      ...(details.location ? [`Business location:\n${details.location}`] : []),
       ...(details.interestedService
         ? [`Interested service:\n${details.interestedService}`]
         : []),

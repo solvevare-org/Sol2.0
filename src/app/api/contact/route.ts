@@ -1,4 +1,8 @@
-import { getSmtpConfiguration, sendContactNotification } from "@/lib/email/mailer";
+import {
+  ContactDeliveryError,
+  getSmtpConfiguration,
+  sendContactNotification,
+} from "@/lib/email/mailer";
 import {
   releaseContactSubmission,
   reserveContactSubmission,
@@ -8,8 +12,14 @@ import {
   hasTrustedOrigin,
   readJsonRequest,
 } from "@/lib/http/request-security";
-import { contactSubmissionSchema } from "@/lib/validation/contact";
-import { syncGHLLeadWithEmailFallback } from "@/lib/ghl/fallback";
+import {
+  contactSubmissionSchema,
+  isValidEmailAddress,
+} from "@/lib/validation/contact";
+import {
+  syncGHLLeadWithEmailFallback,
+  type GHLLeadSyncStatus,
+} from "@/lib/ghl/fallback";
 import { createGHLService } from "@/lib/ghl/runtime";
 
 export const runtime = "nodejs";
@@ -18,7 +28,14 @@ const MAX_BODY_BYTES = 16 * 1024;
 
 function jsonResponse(
   status: number,
-  body: { ok: boolean; message: string; code?: string; acknowledgement?: "accepted" | "failed" | "not_applicable" },
+  body: {
+    ok: boolean;
+    message: string;
+    code?: string;
+    acknowledgement?: "accepted" | "failed" | "not_applicable";
+    crmSync?: GHLLeadSyncStatus;
+    teamNotification?: "accepted" | "failed" | "unknown";
+  },
 ): Response {
   return Response.json(body, {
     status,
@@ -114,6 +131,8 @@ export async function POST(request: Request): Promise<Response> {
     }
   })();
   let acknowledgement: "accepted" | "failed" | "not_applicable" = "not_applicable";
+  const crmSyncState: { value: GHLLeadSyncStatus } = { value: "failed" };
+  let teamNotification: "accepted" | "failed" | "unknown" = "unknown";
   try {
     await syncGHLLeadWithEmailFallback(
       ghl ?? {
@@ -126,18 +145,21 @@ export async function POST(request: Request): Promise<Response> {
       },
       {
         idempotencyKey: submission.idempotencyKey,
-        email:
-          /^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(submission.contact)
-            ? submission.contact
-            : undefined,
-        phone:
-          /^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(submission.contact)
-            ? undefined
-            : submission.contact,
+        email: isValidEmailAddress(submission.contact)
+          ? submission.contact
+          : undefined,
+        phone: isValidEmailAddress(submission.contact)
+          ? undefined
+          : submission.contact,
         name: submission.name,
         businessName: submission.business,
         interestedService: submission.interestedService,
-        requirements: submission.need,
+        requirements: [
+          submission.need,
+          ...(submission.location
+            ? [`Business location: ${submission.location}`]
+            : []),
+        ].join("\n\n"),
         conversationSummary: submission.conversationSummary,
         leadSource: "Solvevare Website AI Chatbot",
       },
@@ -146,25 +168,53 @@ export async function POST(request: Request): Promise<Response> {
           submission,
           smtpConfiguration,
         );
+        teamNotification = "accepted";
+      },
+      (status) => {
+        crmSyncState.value = status;
       },
     );
-  } catch {
-    try {
-      await releaseContactSubmission(clientAddress, submission.idempotencyKey);
-    } catch {
-      console.error("Failed to release a contact submission reservation.");
+  } catch (error: unknown) {
+    const safeToRetry =
+      error instanceof ContactDeliveryError && error.safeToRetry;
+    console.error("Contact notification delivery did not complete.");
+    const crmAccepted =
+      crmSyncState.value === "created" || crmSyncState.value === "updated";
+    if (safeToRetry && !crmAccepted) {
+      try {
+        await releaseContactSubmission(
+          clientAddress,
+          submission.idempotencyKey,
+        );
+      } catch {
+        console.error("Failed to release a contact submission reservation.");
+      }
     }
-    console.error("SMTP did not accept the contact notification.");
+    if (crmAccepted) {
+      return jsonResponse(200, {
+        ok: true,
+        acknowledgement: "not_applicable",
+        crmSync: crmSyncState.value,
+        teamNotification: safeToRetry ? "failed" : "unknown",
+        message: safeToRetry
+          ? "Your enquiry was saved in the CRM, but the team email was not accepted."
+          : "Your enquiry was saved in the CRM, but the team email delivery could not be confirmed. Please do not submit it again.",
+      });
+    }
     return jsonResponse(502, {
       ok: false,
-      code: "EMAIL_DELIVERY_FAILED",
-      message: "We couldn’t send your message just now. Your details are still here; please try again.",
+      code: safeToRetry ? "EMAIL_DELIVERY_FAILED" : "DELIVERY_UNCERTAIN",
+      message: safeToRetry
+        ? "We couldn’t send your message just now. Your details are still here; please try again."
+        : "We couldn't confirm whether your enquiry was delivered. Please don't submit it again; contact the team directly if you need a status update.",
     });
   }
 
   return jsonResponse(200, {
     ok: true,
     acknowledgement,
-    message: "Solvevare’s email server accepted your message.",
+    crmSync: crmSyncState.value,
+    teamNotification,
+    message: "The team notification was accepted.",
   });
 }
